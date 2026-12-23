@@ -401,17 +401,17 @@ const VRUI = {
     this.cursor.usingMouse = (m.movedAt>0 && !staleM) || this.hack.forceMouse;
     let cx, cy;
     if(this.cursor.usingMouse){ cx = clamp(m.x, 0, W); cy = clamp(m.y, 0, H); }
-    else { // v28: 비선형 응답 — 가운데 근처에서 작은 고개 움직임에도 커서가 민감하게 따라온다
-      // v34: 선형·완만 — 좌우 26°, 상하 17° 고개 돌리면 화면 끝
-      cx = clamp(W/2 + clamp(ux/0.45,-1,1)*(W/2)*0.96, 2, W-2); cy = clamp(H/2 - clamp(uy/0.30,-1,1)*(H/2)*0.96, 2, H-2); }
+    else { // v35: 조준점은 늘 화면 정중앙. 머리를 돌려 메뉴를 조준점 아래로 끌어온다
+      cx = W/2; cy = H/2; }
     this.cursor.x=cx; this.cursor.y=cy; this.cursor.wx=ux; this.cursor.wy=uy;
-    // hover 판정 — 그리기와 같은 스크린 좌표(가운데 고정)
+    // hover 판정 — 그리기와 같은 좌표(메뉴는 허공 고정: 화면 위치는 고개 편차 lx0·ly0만큼 밀린다)
+    this._lx = lx0; this._ly = ly0;
     const K=this.K(W,H);
     let f=null;
     for(const it of this.items){
       if(it.hidden) continue;
       if(it.scrollRow!==undefined && (it.scrollRow<this.scroll || it.scrollRow>this.scroll+3)) continue;
-      const sx = W/2 + it.ux*K, sy = H/2 - it.uy*K;
+      const sx = W/2 + (it.ux - lx0)*K, sy = H/2 - (it.uy - ly0)*K;
       if(cx>=sx-it.hw*K && cx<=sx+it.hw*K && cy>=sy-it.hh*K && cy<=sy+it.hh*K){ f=it; break; }
     }
     const fid=f?f.id:null;
@@ -421,7 +421,7 @@ const VRUI = {
       if(this.cursorAlpha<0.5 || (this.cursor.usingMouse && !this._movedSinceScreen)){ this.dwell=0; }
       else {
         // 응시 리셋: 응시 시작 위치에서 2° 이상 흔들리면(또는 빠르게 돌면) 취소하고 250ms 다시 기다림
-        if(this._dwellRef && Math.hypot(fx-this._dwellRef.x, fy-this._dwellRef.y) > 1.2*D2R){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; }
+        if(this._dwellRef && Math.hypot(fx-this._dwellRef.x, fy-this._dwellRef.y) > 5*D2R){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; }
         const held=(now-(this.focusT0||now))/3000;
         this.dwell=clamp(Math.max(this.dwell,held),0,1);
         if(held>=1){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; this.select(f); }
@@ -432,9 +432,9 @@ const VRUI = {
     // v23: 무조작 자동 닫기 없음 — 두드려야 닫힌다
   },
   hitAt(W,H,cx,cy){
-    const K=this.K(W,H);
+    const K=this.K(W,H); const lx=this._lx||0, ly=this._ly||0;
     for(const it of this.items){ if(it.hidden) continue; if(it.scrollRow!==undefined && (it.scrollRow<this.scroll || it.scrollRow>this.scroll+3)) continue;
-      const sx=W/2+it.ux*K, sy=H/2-it.uy*K; if(cx>=sx-it.hw*K && cx<=sx+it.hw*K && cy>=sy-it.hh*K && cy<=sy+it.hh*K) return it; }
+      const sx=W/2+(it.ux-lx)*K, sy=H/2-(it.uy-ly)*K; if(cx>=sx-it.hw*K && cx<=sx+it.hw*K && cy>=sy-it.hh*K && cy<=sy+it.hh*K) return it; }
     return null;
   },
   select(it){ if(!it) return; const now=performance.now();

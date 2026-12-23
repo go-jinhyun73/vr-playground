@@ -1852,16 +1852,16 @@ const VRUI = {
     //     커서만 EMA(τ=80ms) + 0.6° 데드존 · 좌우 ±0.50rad, 상하 ±0.30rad 에서 화면 끝
     const lx0 = look.x - this.baseYaw, ly0 = look.y - this.basePitch;
     let fx=lx0, fy=ly0;
-    if(dt>0){ const a=1-Math.exp(-dt/0.22); if(!this.filt.ok){ this.filt.x=lx0; this.filt.y=ly0; this.filt.ok=true; } else { this.filt.x+=(lx0-this.filt.x)*a; this.filt.y+=(ly0-this.filt.y)*a; } fx=this.filt.x; fy=this.filt.y; }
-    const r=Math.hypot(fx,fy), dz=1.0*D2R; let ux=fx, uy=fy;
+    if(dt>0){ const a=1-Math.exp(-dt/0.20); if(!this.filt.ok){ this.filt.x=lx0; this.filt.y=ly0; this.filt.ok=true; } else { this.filt.x+=(lx0-this.filt.x)*a; this.filt.y+=(ly0-this.filt.y)*a; } fx=this.filt.x; fy=this.filt.y; }
+    const r=Math.hypot(fx,fy), dz=1.2*D2R; let ux=fx, uy=fy;
     if(r<dz){ ux=0; uy=0; } else if(r>0){ const k=(r-dz)/r; ux=fx*k; uy=fy*k; }
     const m=this.pointer; const staleM = (now-m.movedAt) > 4000;
     this.cursor.usingMouse = (m.movedAt>0 && !staleM) || this.hack.forceMouse;
     let cx, cy;
     if(this.cursor.usingMouse){ cx = clamp(m.x, 0, W); cy = clamp(m.y, 0, H); }
     else { // v28: 비선형 응답 — 가운데 근처에서 작은 고개 움직임에도 커서가 민감하게 따라온다
-      const CV=(v,R)=>{ const n=clamp(v/R,-1,1); return Math.sign(n)*Math.pow(Math.abs(n),0.85)*R; };
-      cx = clamp(W/2 + (CV(ux,0.26)/0.26)*(W/2), 2, W-2); cy = clamp(H/2 - (CV(uy,0.24)/0.24)*(H/2), 2, H-2); }
+      // v34: 선형·완만 — 좌우 26°, 상하 17° 고개 돌리면 화면 끝
+      cx = clamp(W/2 + clamp(ux/0.45,-1,1)*(W/2)*0.96, 2, W-2); cy = clamp(H/2 - clamp(uy/0.30,-1,1)*(H/2)*0.96, 2, H-2); }
     this.cursor.x=cx; this.cursor.y=cy; this.cursor.wx=ux; this.cursor.wy=uy;
     // hover 판정 — 그리기와 같은 스크린 좌표(가운데 고정)
     const K=this.K(W,H);
@@ -3444,6 +3444,8 @@ const Sensor={
     const aFresh = this.alphaSeen>0 && this._aBaseA!=null && (performance.now()-this._alphaT)<800;
     if(!aFresh){ const R=qMul(q, qInv(this._absBase)); const rv=qRot(R,[1,0,0]); ry=Math.atan2(rv[2],rv[0]); }
     else { let d=this.alpha-this._aBaseA; while(d>180) d-=360; while(d<-180) d+=360; ry=-d*DEG; }
+    // v34: 가로 회전(force-land)에서는 좌우 부호가 반대 방향과 반대라 뒤집는다
+    try{ if(document.body && document.body.classList.contains('force-land')) ry=-ry; }catch(e){}
     const t=performance.now(); const dt=clamp((t-this._absT)/1000,0,0.1); this._absT=t;
     const k=1-Math.exp(-dt/0.05);
     this._sy+=(ry-this._sy)*k; this._sp+=(rp-this._sp)*k;
@@ -4849,14 +4851,14 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v33·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v34·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){
           const yp=Sensor.yawPitch();
           const f=(v)=>v==null?'-':String(Math.round(v));
           dbg.style.font='800 30px/1.3 ui-monospace,monospace'; dbg.style.color='#fff'; dbg.style.background='rgba(0,0,0,.7)'; dbg.style.padding='2px 8px'; dbg.style.borderRadius='8px';
-          dbg.textContent='v33 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha)+'  knock '+Sensor.knockSeq+'  m '+Sensor.linMag.toFixed(1);
+          dbg.textContent='v34 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha)+'  knock '+Sensor.knockSeq+'  m '+Sensor.linMag.toFixed(1);
         }
       } else if(Sensor.desktop){
         fb.className=''; fb.textContent='🟠 v17·없음';

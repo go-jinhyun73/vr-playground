@@ -1814,7 +1814,7 @@ const VRUI = {
     const lk=window.App && App.getLook ? App.getLook() : {x:0,y:0};
     this.baseYaw = lk.x + (this.opts.anchorYaw||0); this.basePitch = lk.y + (this.opts.anchorPitch||0);
     this.dwell=0; this.focusId=null; this.focus=null; this.scroll=0; this.lastTap={id:null,t:0}; this._movedSinceScreen=false;
-    this.guardUntil=performance.now()+300; this.lastActT=performance.now(); this.filt.ok=false; this._curA=null; this._dwellRef=null; this._lastFx=0; this._lastFy=0; this._stillHist=[]; this._stillT=0; this.cursorAlpha=1; this._still=false; this.uiHidden=false; this._aimed=false;
+    this.guardUntil=performance.now()+300; this.lastActT=performance.now(); this.filt.ok=false; this._dwellRef=null; this._lastFx=0; this._lastFy=0; this._stillHist=[]; this._stillT=0; this.cursorAlpha=1; this._still=false; this.uiHidden=false; this._aimed=false;
     this.build();
   },
   hide(){ this.active=false; this.screen=null; this.items=[]; this.meta={title:'',sub:'',lines:[],bg:'none'}; },
@@ -1836,68 +1836,66 @@ const VRUI = {
     return pt;
   },
   _appWH(){ const A=window.App; return { W:(A&&A.W)||window.innerWidth, H:(A&&A.H)||window.innerHeight }; },
+  /* ---- v49: 처음부터 다시 짠 시선·커서·메뉴 기하 (계산은 여기 한 곳에서만) ----
+     delta = 지금 고개 - 메뉴가 뜬 그 순간의 고개   (오른쪽 +, 위 +)
+     커서  : delta 쪽으로, 고개와 같이 움직인다
+     메뉴  : delta 반대로, 시야각(FOV)에 1:1로 맞춰 움직인다 → 공중에 박힌 것처럼 보인다
+     고칠 값: FOV(한쪽 눈 가로 시야각, 도) · CURSOR_X/Y(커서가 화면 끝에 닿는 고개 각도, rad) */
+  FOV:41.1, CURSOR_X:0.30, CURSOR_Y:0.24,
+  focal(W){ return (W/2)/Math.tan(this.FOV*D2R); },
+  delta(look, dt){
+    if(this._anchorAt && performance.now()>this._anchorAt){ this._anchorAt=0; this.baseYaw=look.x; this.basePitch=look.y; this.filt.ok=false; }
+    const dx=look.x-this.baseYaw, dy=look.y-this.basePitch;
+    if(!this.filt.ok){ this.filt.x=dx; this.filt.y=dy; this.filt.ok=true; }
+    else if(dt>0){ const a=1-Math.exp(-dt/0.04); this.filt.x+=(dx-this.filt.x)*a; this.filt.y+=(dy-this.filt.y)*a; }
+    return {x:this.filt.x, y:this.filt.y};
+  },
+  project(W, H, ux, uy, d){
+    const K=this.K(W,H), f=this.focal(W);
+    return { x: W/2 + f*Math.tan(Math.atan(ux*K/f) - d.x), y: H/2 - f*Math.tan(Math.atan(uy*K/f) - d.y) };
+  },
   updateCursor(W, H, look, dt){
     if(this.uiHidden){ this.focusId=null; this.focus=null; this.dwell=0; return; }
-    if(this.screen==='safety'){ const rem=Math.max(0,Math.ceil((this.opts.until||0)-performance.now()/1000)); const ready=rem<=0; if(ready!==!!this._safetyReady || (rem!==this._lastRem)){ this._safetyReady=ready; this._lastRem=rem; const fk=this.focusId; this.build(); } }
+    if(this.screen==='safety'){ const rem=Math.max(0,Math.ceil((this.opts.until||0)-performance.now()/1000)); const ready=rem<=0; if(ready!==!!this._safetyReady || (rem!==this._lastRem)){ this._safetyReady=ready; this._lastRem=rem; const fk=this.focusId; this.focusId=null; this.focus=null; this.build(); this.focusId=fk; } }
     const now=performance.now();
-    // v48: 두드린 충격으로 고개가 흔들린 뒤 자세가 가라앉으면, 그 자리를 정면으로 다시 잡는다(메뉴가 늘 가운데에서 시작)
-    if(this._reanchorAt && now>this._reanchorAt){ this._reanchorAt=0; this.baseYaw=look.x; this.basePitch=look.y; this.filt.ok=false; }
-    // v19: 고개가 멈춰 있으면 기준 자세를 현재 자세 쪽으로 천천히 끌어와 커서가 화면 가운데로 돌아온다
-    { const h=this._stillHist; h.push([now, look.x, look.y]); while(h.length && now-h[0][0]>700) h.shift();
-      let still=false;
-      if(h.length>6){ let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const e of h){ if(e[1]<x0)x0=e[1]; if(e[1]>x1)x1=e[1]; if(e[2]<y0)y0=e[2]; if(e[2]>y1)y1=e[2]; } still = (x1-x0)<2.6*D2R && (y1-y0)<2.6*D2R; }
-      this._still = still;
-      // v23: 자동 센터링·자동 페이드 없음. 커서는 두드려서 열 때만 보이고 두드려서 닫는다
-      this.cursorAlpha=1;
-    }
-    // v46: 메뉴·커서 모두 고개 편차(delta) 하나만 쓴다. 미세 떨림만 걸러내는 약한 EMA(τ=40ms)
-    const lx0 = look.x - this.baseYaw, ly0 = look.y - this.basePitch;
-    if(!this.filt.ok){ this.filt.x=lx0; this.filt.y=ly0; this.filt.ok=true; }
-    else if(dt>0){ const a=1-Math.exp(-dt/0.04); this.filt.x+=(lx0-this.filt.x)*a; this.filt.y+=(ly0-this.filt.y)*a; }
-    const fx=this.filt.x, fy=this.filt.y;
-    this._curA=null;
-    const r=Math.hypot(fx,fy), dz=0.8*D2R; let ux=fx, uy=fy;
-    if(r<dz){ ux=0; uy=0; } else if(r>0){ const k=(r-dz)/r; ux=fx*k; uy=fy*k; }
-    const m=this.pointer; const staleM = (now-m.movedAt) > 4000;
-    this.cursor.usingMouse = (m.movedAt>0 && !staleM) || this.hack.forceMouse;
+    this.cursorAlpha=1;
+    const d=this.delta(look, dt); this._d=d;
+    const m=this.pointer; const staleM=(now-m.movedAt)>4000;
+    this.cursor.usingMouse=(m.movedAt>0 && !staleM) || this.hack.forceMouse;
     let cx, cy;
-    if(this.cursor.usingMouse){ cx = clamp(m.x, 0, W); cy = clamp(m.y, 0, H); }
-    else { // v37: 메뉴는 화면에 고정, 커서가 고개를 따라 화면을 가로질러 움직인다
-      const HR=0.30, VR=0.24;
-      cx = W/2 + clamp(ux/HR,-1,1)*(W*0.44); cy = H/2 - clamp(uy/VR,-1,1)*(H*0.43); }
-    this.cursor.x=cx; this.cursor.y=cy; this.cursor.wx=ux; this.cursor.wy=uy;
-    // v46: 메뉴는 나타난 자리에 세계 고정 — 화면 FOV(100°)와 1:1 각도로 반대 이동
-    this._dlx = fx; this._dly = fy;
+    if(this.cursor.usingMouse){ cx=clamp(m.x,0,W); cy=clamp(m.y,0,H); }
+    else { cx = W/2 + clamp(d.x/this.CURSOR_X,-1,1)*(W*0.44); cy = H/2 - clamp(d.y/this.CURSOR_Y,-1,1)*(H*0.43); }
+    this.cursor.x=cx; this.cursor.y=cy; this.cursor.wx=d.x; this.cursor.wy=d.y;
     const K=this.K(W,H);
     let f=null;
     for(const it of this.items){
       if(it.hidden) continue;
       if(it.scrollRow!==undefined && (it.scrollRow<this.scroll || it.scrollRow>this.scroll+3)) continue;
-      const ff=(W/2)/Math.tan(41.1*D2R), ddx=clamp(this._dlx||0,-1.1,1.1), ddy=clamp(this._dly||0,-1.0,1.0);
-      const sx = W/2 + ff*Math.tan(Math.atan(it.ux*K/ff)-ddx), sy = H/2 - ff*Math.tan(Math.atan(it.uy*K/ff)-ddy);
-      const hwK=it.hw*K, hhK=it.hh*K; if(cx>=sx-hwK && cx<=sx+hwK && cy>=sy-hhK && cy<=sy+hhK){ f=it; break; }
+      const p=this.project(W,H,it.ux,it.uy,d);
+      if(cx>=p.x-it.hw*K && cx<=p.x+it.hw*K && cy>=p.y-it.hh*K && cy<=p.y+it.hh*K){ f=it; break; }
     }
     const fid=f?f.id:null;
-    if(fid!==this.focusId){ this.focusId=fid; this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; if(fid) Sfx2.click(); }
+    if(fid!==this.focusId){ this.focusId=fid; this.dwell=0; this.focusT0=now+250; this._dwellRef={x:d.x,y:d.y}; if(fid) Sfx2.click(); }
     this.focus=f;
     if(fid){
       if(this.cursorAlpha<0.5 || (this.cursor.usingMouse && !this._movedSinceScreen)){ this.dwell=0; }
       else {
         // 응시 리셋: 응시 시작 위치에서 2° 이상 흔들리면(또는 빠르게 돌면) 취소하고 250ms 다시 기다림
-        if(this._dwellRef && Math.hypot(fx-this._dwellRef.x, fy-this._dwellRef.y) > 5*D2R){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; }
+        if(this._dwellRef && Math.hypot(d.x-this._dwellRef.x, d.y-this._dwellRef.y) > 5*D2R){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:d.x,y:d.y}; }
         const held=(now-(this.focusT0||now))/3000;
         this.dwell=clamp(Math.max(this.dwell,held),0,1);
-        if(held>=1){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; this.select(f); }
+        if(held>=1){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:d.x,y:d.y}; this.select(f); }
       }
     } else { this.dwell=0; this._dwellRef=null; }
     // 7초 무조작 → 콘텐츠 위 오버레이 자동 닫기
-    if(Math.hypot(fx-(this._lastFx||0), fy-(this._lastFy||0))>0.02 || this.cursor.usingMouse || m.down){ this._lastFx=fx; this._lastFy=fy; this.lastActT=now; }
+    if(Math.hypot(d.x-(this._lastFx||0), d.y-(this._lastFy||0))>0.02 || this.cursor.usingMouse || m.down){ this._lastFx=d.x; this._lastFy=d.y; this.lastActT=now; }
     // v23: 무조작 자동 닫기 없음 — 두드려야 닫힌다
   },
   hitAt(W,H,cx,cy){
-    const K=this.K(W,H); const lx=this._lx||0, ly=this._ly||0;
+    const K=this.K(W,H), d=this._d||{x:0,y:0};
     for(const it of this.items){ if(it.hidden) continue; if(it.scrollRow!==undefined && (it.scrollRow<this.scroll || it.scrollRow>this.scroll+3)) continue;
-      const sx=W/2+it.ux*K, sy=H/2-it.uy*K; if(cx>=sx-it.hw*K && cx<=sx+it.hw*K && cy>=sy-it.hh*K && cy<=sy+it.hh*K) return it; }
+      const p=this.project(W,H,it.ux,it.uy,d);
+      if(cx>=p.x-it.hw*K && cx<=p.x+it.hw*K && cy>=p.y-it.hh*K && cy<=p.y+it.hh*K) return it; }
     return null;
   },
   select(it){ if(!it) return; const now=performance.now();
@@ -1969,7 +1967,7 @@ const VRUI = {
   },
   toggleHidden(){
     const now=performance.now();
-    if(this.uiHidden){ this.uiHidden=false; const lk=(window.App&&App.getLook)?App.getLook():{x:0,y:0}; this.baseYaw=lk.x; this.basePitch=lk.y; this.filt.ok=false; this._curA=null; this._stillHist=[]; this.cursorAlpha=1; this.guardUntil=now+450; this._reanchorAt=now+650; Sfx2.click(); }
+    if(this.uiHidden){ this.uiHidden=false; const lk=(window.App&&App.getLook)?App.getLook():{x:0,y:0}; this.baseYaw=lk.x; this.basePitch=lk.y; this.filt.ok=false; this._curA=null; this._stillHist=[]; this.cursorAlpha=1; this.guardUntil=now+450; this._anchorAt=now+550; Sfx2.click(); }
     else { this.uiHidden=true; this.focusId=null; this.focus=null; this.dwell=0; Sfx2.back(); }
   },
   onWheel(e){
@@ -2030,25 +2028,24 @@ VRUI.drawPreviewGuide = function(ctx, W, H, stereo){
   ctx.restore();
 };
 VRUI._drawEye = function(ctx, W, H, look, dt, eye){
-  const K=this.K(W,H); const ff=(W/2)/Math.tan(41.1*D2R), ddx=clamp(this._dlx||0,-1.1,1.1), ddy=clamp(this._dly||0,-1.0,1.0);
-  const PR=(x)=> W/2 + ff*Math.tan(Math.atan(x*K/ff)-ddx), PRy=(y)=> H/2 - ff*Math.tan(Math.atan(y*K/ff)-ddy); const lx=0, ly=0; // v46: 세계 고정(시야 1:1 반대 이동)
+  const K=this.K(W,H); const d=this._d||{x:0,y:0};
+  const px=(ux)=>this.project(W,H,ux,0,d).x, py=(uy)=>this.project(W,H,0,uy,d).y;
   const F=FONT; const M=this.meta;
   // v41: 가운데 십자 제거 — 조준점은 커서
   // 살짝 어둡게(가독성)
   if(M.bg==='dim'){ const gg=ctx.createRadialGradient(W/2,H*0.4,10,W/2,H*0.5,H*1.05); gg.addColorStop(0,'#1a2a48'); gg.addColorStop(0.6,'#0b1222'); gg.addColorStop(1,'#05070f'); ctx.fillStyle=gg; ctx.fillRect(0,0,W,H); }
   else if(M.bg==='gallery'){ ctx.fillStyle='rgba(4,6,12,0.32)'; ctx.fillRect(0,0,W,H); }
   // 제목 · 설명
-  const px=(ux)=>PR(ux), py=(uy)=>PRy(uy);
-  if(M.title){ const ty=py(ly+0.56); ctx.textAlign='center'; ctx.textBaseline='middle';
+  if(M.title){ const ty=py(0.56); ctx.textAlign='center'; ctx.textBaseline='middle';
     const tfs=Math.max(17, Math.min(Math.round(H*0.045), Math.round(W*0.060)));
     ctx.font='900 '+tfs+'px '+F; ctx.lineWidth=8; ctx.strokeStyle='rgba(0,0,0,0.7)'; ctx.strokeText(M.title, W/2, ty, W*0.94); ctx.fillStyle='#ffffff'; ctx.fillText(M.title, W/2, ty, W*0.94); }
   if(M.sub){ ctx.textAlign='center'; const sfs=Math.max(11, Math.min(Math.round(H*0.022), Math.round(W*0.032)));
-    ctx.font='800 '+sfs+'px '+F; ctx.fillStyle='rgba(255,230,170,0.95)'; ctx.fillText(M.sub, W/2, H/2 - ((this.meta.subP||0.47)-ly)*K, W*0.94); }
-  let lineY = ly + (M.linesTop!==undefined?M.linesTop:0.40);
+    ctx.font='800 '+sfs+'px '+F; ctx.fillStyle='rgba(255,230,170,0.95)'; ctx.fillText(M.sub, W/2, py(this.meta.subP||0.47), W*0.94); }
+  let lineY = (M.linesTop!==undefined?M.linesTop:0.40);
   for(const ln of (M.lines||[])){
     ctx.textAlign='left'; ctx.textBaseline='top'; const fs=Math.max(11, Math.min(Math.round(H*0.021), Math.round(W*0.026)));
     ctx.font=(ln.b?'900 ':'700 ')+fs+'px '+F; ctx.fillStyle=ln.c||'#d7e2f5';
-    const x0=W*0.06, yy=H/2 - (lineY+ (M.scrollLines? this.scroll*0.06:0) - ly)*K;
+    const x0=W*0.06, yy=py(lineY + (M.scrollLines? this.scroll*0.06:0));
     ctx.fillText(ln.t, x0, yy, W-x0-6); lineY -= (ln.h||0.044);
   }
   // 항목 카드
@@ -4859,14 +4856,14 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v48·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v49·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){
           const yp=Sensor.yawPitch();
           const f=(v)=>v==null?'-':String(Math.round(v));
           dbg.style.font='800 30px/1.3 ui-monospace,monospace'; dbg.style.color='#fff'; dbg.style.background='rgba(0,0,0,.7)'; dbg.style.padding='2px 8px'; dbg.style.borderRadius='8px';
-          dbg.textContent='v48 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha)+'  knock '+Sensor.knockSeq+'  m '+Sensor.linMag.toFixed(1);
+          dbg.textContent='v49 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha)+'  knock '+Sensor.knockSeq+'  m '+Sensor.linMag.toFixed(1);
         }
       } else if(Sensor.desktop){
         fb.className=''; fb.textContent='🟠 v17·없음';

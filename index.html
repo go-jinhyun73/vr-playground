@@ -1868,8 +1868,8 @@ const VRUI = {
       const HR=0.30, VR=0.24;
       cx = W/2 + clamp(ux/HR,-1,1)*(W*0.44); cy = H/2 - clamp(uy/VR,-1,1)*(H*0.43); }
     this.cursor.x=cx; this.cursor.y=cy; this.cursor.wx=ux; this.cursor.wy=uy;
-    // v40: hover 판정 — 메뉴는 허공 고정이라 화면 위치가 고개 편차(lx0·ly0)만큼 밀린다
-    this._lx = lx0; this._ly = ly0;
+    // v42: 메뉴도 커서와 같은 스무딩 앙커를 쓠다 (고개 떨림으로 메뉴가 왔다갔다하지 않게)
+    this._lx = this._curA.x; this._ly = this._curA.y;
     const K=this.K(W,H);
     let f=null;
     for(const it of this.items){
@@ -2031,7 +2031,7 @@ VRUI.drawPreviewGuide = function(ctx, W, H, stereo){
   ctx.restore();
 };
 VRUI._drawEye = function(ctx, W, H, look, dt, eye){
-  const K=this.K(W,H); const lx=look.x-this.baseYaw, ly=look.y-this.basePitch; // v40: 메뉴는 허공(세계)에 고정
+  const K=this.K(W,H); const lx=this._lx||0, ly=this._ly||0; // v42: 메뉴는 허공 고정 + 스무딩된 고개 편차(떨림 없음)
   const F=FONT; const M=this.meta;
   // v41: 가운데 십자 제거 — 조준점은 커서
   // 살짝 어둡게(가독성)
@@ -4860,14 +4860,14 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v41·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v42·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){
           const yp=Sensor.yawPitch();
           const f=(v)=>v==null?'-':String(Math.round(v));
           dbg.style.font='800 30px/1.3 ui-monospace,monospace'; dbg.style.color='#fff'; dbg.style.background='rgba(0,0,0,.7)'; dbg.style.padding='2px 8px'; dbg.style.borderRadius='8px';
-          dbg.textContent='v41 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha)+'  knock '+Sensor.knockSeq+'  m '+Sensor.linMag.toFixed(1);
+          dbg.textContent='v42 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha)+'  knock '+Sensor.knockSeq+'  m '+Sensor.linMag.toFixed(1);
         }
       } else if(Sensor.desktop){
         fb.className=''; fb.textContent='🟠 v17·없음';

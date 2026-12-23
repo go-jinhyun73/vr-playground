@@ -1883,7 +1883,7 @@ const VRUI = {
     } else { this.dwell=0; this._dwellRef=null; }
     // 7초 무조작 → 콘텐츠 위 오버레이 자동 닫기
     if(Math.hypot(fx-(this._lastFx||0), fy-(this._lastFy||0))>0.02 || this.cursor.usingMouse || m.down){ this._lastFx=fx; this._lastFy=fy; this.lastActT=now; }
-    if(this.overlayOverContent && !m.down && now-this.lastActT>7000){ this.closeContentOverlay(); }
+    // v23: 무조작 자동 닫기 없음 — 두드려야 닫힌다
   },
   hitAt(W,H,cx,cy){
     const K=this.K(W,H);
@@ -3142,10 +3142,7 @@ const VRX = { install(App){
     // 밝기
     if(P.bright>0){ ctx.fillStyle='rgba(0,0,0,'+clamp(P.bright,0,0.75)+')'; ctx.fillRect(0,0,W,H); }
     else if(P.bright<0){ ctx.fillStyle='rgba(255,255,255,'+clamp(-P.bright,0,0.5)+')'; ctx.fillRect(0,0,W,H); }
-    // 리모컨: 아래를 0.6초 내려다보면
-    if(!P.remote && look.y < -0.30){ if(!P._downSince) P._downSince=performance.now(); } else if(!P.remote) P._downSince=0;
-    if(!P.remote && P._downSince && performance.now()-P._downSince>600){ P.remote=true; VRUI.stereo=stereo; VRUI.setScreen('remote'); P.flick=null; P.flickBaseX=null; P.flickT=0; }
-    else if(P.remote && !VRUI.overlayOverContent && look.y > 0.10){ P.remote=false; VRUI.hide(); VRUI.active=false; P.flick=null; P.flickBaseX=null; P.flickT=0; }
+    // v23: 리모컨은 고글을 두드려서 열고 닫는다(고개 내림/올림 자동 열림·닫힘 없음)
     // 고개 좌우 빠른 넘김(25° 이상 → 되돌리면 확정) — 리모컨/메뉴 중엔 끔
     if(P.remote){ P.flick=null; P.flickT=0; P.flickBaseX=look.x; } else this.updateFlick(look, dt);
     // HUD (2D 오버레이, 좌우분할)

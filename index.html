@@ -1782,7 +1782,7 @@ const Sfx2 = {
 /* =========================================================================
    VRUI — 고글 안 2D 오버레이(좌우분할). 커서 = 고개(화면 중앙) 또는 마우스.
    항목은 '시야 각도(rad)'에 고정 → 고개를 돌리면 항목이 화면에서 움직이고 커서가 닿는다.
-   클릭 = 1.6초 응시(dwell) 또는 화면 탭(포인터 클릭).
+   클릭 = 3초 응시(dwell) 또는 화면 탭(포인터 클릭).
    ========================================================================= */
 const VRUI = {
   active:false, screen:null, opts:{}, t:0, baseYaw:0, basePitch:0, cursorAlpha:1, _still:false, uiHidden:false, _aimed:false,
@@ -1876,7 +1876,7 @@ const VRUI = {
       else {
         // 응시 리셋: 응시 시작 위치에서 2° 이상 흔들리면(또는 빠르게 돌면) 취소하고 250ms 다시 기다림
         if(this._dwellRef && Math.hypot(fx-this._dwellRef.x, fy-this._dwellRef.y) > 2*D2R){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; }
-        const held=(now-(this.focusT0||now))/1600;
+        const held=(now-(this.focusT0||now))/3000;
         this.dwell=clamp(Math.max(this.dwell,held),0,1);
         if(held>=1){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; this.select(f); }
       }
@@ -2245,7 +2245,7 @@ VRSCREENS.home = function(ui){
     smallBtn(ui,'files','🔎 영상 찾기',-0.080,-0.385,0.070,()=>{ UIS.tab='all'; ui.setScreen('library'); });
     smallBtn(ui,'help','❓ 사용법',0.080,-0.385,0.070,()=>ui.setScreen('help'));
     if(window.App && App.debug) smallBtn(ui,'gallery','🖼 감상 모드',0,-0.465,0.10,()=>App.startGallery());
-    ui.meta.footer='응시 1.6초 또는 탭 = 클릭 · 게임 중 왼쪽 위 모서리 탭 = 일시정지';
+    ui.meta.footer='응시 3초 또는 탭 = 클릭 · 게임 중 왼쪽 위 모서리 탭 = 일시정지';
   } else {
     // 가로(고글 좌우분할) 화면: 4열 × 3줄
     const cols=[-0.345,-0.115,0.115,0.345], hw=0.110, hh=0.078;
@@ -2254,7 +2254,7 @@ VRSCREENS.home = function(ui){
     smallBtn(ui,'help','❓ 사용법',0.0,-0.265,0.09,()=>ui.setScreen('help'));
     smallBtn(ui,'saber2','⚔️ 광선검 설명',0.30,-0.265,0.115,()=>ui.setScreen('saber'));
     if(window.App && App.debug) smallBtn(ui,'gallery','🖼 감상 모드 (자유 시점)',0,-0.345,0.16,()=>App.startGallery());
-    ui.meta.footer='응시 1.6초 = 클릭 · 화면 아무 곳이나 탭 = 클릭 · 게임 중 왼쪽 위 모서리 탭 = 일시정지';
+    ui.meta.footer='응시 3초 = 클릭 · 화면 아무 곳이나 탭 = 클릭 · 게임 중 왼쪽 위 모서리 탭 = 일시정지';
   }
 };
 VRSCREENS.box = function(ui){
@@ -2263,7 +2263,7 @@ VRSCREENS.box = function(ui){
       {t:'① 상대가 가드로 예고하면 → 고개 숙여 가드, 좌우로 기울여 위빙', b:true},
       {t:'② 상대가 빈틈을 보이면 → 머리 앞으로 톡(폰 흔들림) 또는 화면 탭 = 펀치', b:true},
       {t:'③ 가드·위빙 성공 직후 0.5초 안의 펀치는 카운터(2배)', b:true},
-      {t:'커서(가운데 점)를 아래 버튼 위에서 1.6초 응시하거나 화면 탭으로 시작', c:'#ffd93d'}
+      {t:'커서(가운데 점)를 아래 버튼 위에서 3초 응시하거나 화면 탭으로 시작', c:'#ffd93d'}
     ], linesTop:0.36 };
   bigCard(ui,'go','🥊 가상현실 형 시작','샌드백 없이 · 진동·타격음·3D 입체',-0.17,0.02,()=>App.vrStartBox('vr'));
   bigCard(ui,'sand','🥊 실제 샌드백 형','집 샌드백·글러브로 손맛 + 3D 상대',0.17,0.02,()=>ui.setScreen('sand'));
@@ -2307,7 +2307,7 @@ VRSCREENS.room = function(ui){
 VRSCREENS.help = function(ui){
   ui.meta={ title:'❓ 사용법 — 고글 안에서 끝까지', sub:'리모컨·블루투스 셔터 없이 고개와 탭만으로', bg:'dim',
     lines:[
-      {t:'· 커서: 고개를 돌리면 가운데 커서가 UI 위를 움직여요. 버튼을 1.6초 응시하거나 화면 탭 = 클릭', b:true},
+      {t:'· 커서: 고개를 돌리면 가운데 커서가 UI 위를 움직여요. 버튼을 3초 응시하거나 화면 탭 = 클릭', b:true},
       {t:'· 가상 마우스: 블루투스 마우스·트랙패드를 붙이면 커서·클릭·휠·우클릭(뒤로)이 그대로 동작', b:true},
       {t:'· 권투: 상대 예고 → 고개 숙여 가드 / 좌우로 기울여 위빙 → 빈틈에 머리 앞으로 톡(폰 흔들림)=펀치', b:true},
       {t:'· 카메라 폰(B)을 붙이면 실제 양손·손가락 21관절로 가드·펀치(주먹)·위빙(머리 위치)', b:true},
@@ -2496,7 +2496,7 @@ VRSCREENS.keyboard = function(ui){
     else if(target==='link'){ if(!b){ ui.toast('링크(URL)를 넣어 주세요'); return; } App.addLink(b); UIS.kbBuf=''; ui.setScreen('links'); }
   }, {col2:'rgba(120,220,140,0.95)'});
   ui.item('cancel','✕ 취소', 0.26, -0.24, 0.10, 0.05, ()=>{ ui.setScreen(target==='link'?'links':'library'); });
-  ui.meta.footer='고글 안: 커서를 글자 위에서 1.6초 응시하거나 화면 탭 = 입력 · 🎤 로 말해서 검색도 돼요';
+  ui.meta.footer='고글 안: 커서를 글자 위에서 3초 응시하거나 화면 탭 = 입력 · 🎤 로 말해서 검색도 돼요';
 };
 
 VRSCREENS.links = function(ui){
@@ -2527,7 +2527,7 @@ VRSCREENS.face = function(ui){
   ui.meta.footer='기존 파일: downloads/dumi-face.png (정지 얼굴 → 코드로 눈깜빡·숨쉬기·시차) · work/face-vr/두미-얼굴-sbs.mp4 (있으면 재생)';
 };
 VRSCREENS.pause = function(ui){
-  ui.meta={ title:'⏸ 일시정지', sub:'진행 중인 판은 점수가 저장되지 않아요', bg:'dim', lines:[{t:'고개를 돌려 [계속하기]를 1.6초 응시하거나 화면을 한 번 탭하세요', c:'#ffd93d'}], linesTop:0.30 };
+  ui.meta={ title:'⏸ 일시정지', sub:'진행 중인 판은 점수가 저장되지 않아요', bg:'dim', lines:[{t:'고개를 돌려 [계속하기]를 3초 응시하거나 화면을 한 번 탭하세요', c:'#ffd93d'}], linesTop:0.30 };
   bigCard(ui,'resume','▶ 계속하기','',-0.16,0.06,()=>App.closePause(), {hw:0.14,hh:0.075});
   bigCard(ui,'home','🔁 모드 바꾸기 (홈으로)','이 판은 저장 안 됨',0.16,0.06,()=>App.goHomeVR(), {hw:0.14,hh:0.075,col:'rgba(80,30,30,0.9)'});
   ui.meta.footer='고글 안에서는 고개를 1초쯤 오른쪽 아래로 기울여 멈춤(또는 ?debug=1 에서 Esc)';
@@ -2562,7 +2562,7 @@ VRSCREENS.safety = function(ui){
       {t:'④ 아이는 보호자 감독 아래에서만 · 서로 때리는 대인 모드 없음(한 명씩)', b:true},
       {t:'⑤ 3분 1라운드 · 하루 최대 3라운드 권장 · 어지럽거나 눈이 아프면 즉시 고글을 벗기', b:true, c:'#ffd93d'},
       {t:'⑥ 진동은 초당 3회 이하·연속 1초 이하, 얼굴·목·머리 금지 · 고글 안 화면은 좌우 분할 입체(자이로 추적)', b:true},
-      {t:'⚠️ 이 화면은 매 세션 처음 한 번, 건너뛰기 없이 보여요. 고개를 돌려 [확인 — 시작]을 1.6초 응시하거나 화면을 한 번 탭하세요.', c:'#7df9ff'}
+      {t:'⚠️ 이 화면은 매 세션 처음 한 번, 건너뛰기 없이 보여요. 고개를 돌려 [확인 — 시작]을 3초 응시하거나 화면을 한 번 탭하세요.', c:'#7df9ff'}
     ], linesTop:0.50 };
   if(rem<=0) bigCard(ui,'ok','확인했습니다 — 시작','', 0,-0.50,()=>{ try{ sessionStorage.setItem('vr_safety_seen','1'); }catch(e){} const cb=ui.opts.cb; ui.hide(); if(cb) cb(); }, {hw:0.20, hh:0.06, col2:'rgba(141,255,106,0.95)'});
 };
@@ -4824,7 +4824,7 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v25·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v26·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){

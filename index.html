@@ -2515,7 +2515,10 @@ const VRX = { install(App){
   App.useStereo = function(){ if(this.preview) return true; if(Q.get('stereo')==='1') return true; return !this.debug; };
 
   /* ---------- 시점(자이로/드래그) ---------- */
-  App.resetLookBase = function(){ this.lookDrag={x:0,y:0}; this._baseYP=null; this._rollBase=null; this._sYaw=0; this._sPitch=0; this._sRoll=0; };
+  App.resetLookBase = function(){
+    this.lookDrag={x:0,y:0}; this._baseYP=null; this._rollBase=null; this._sYaw=0; this._sPitch=0; this._sRoll=0;
+    if(window.Sensor){ this._rrBase={yaw:Sensor.rrYaw||0, pitch:Sensor.rrPitch||0, roll:Sensor.rrRoll||0}; }
+  };
   // 기기 쿼터니언 → 시점: 앞(-Z)·오른쪽(+X) 축을 세계 좌표로 회전해 요/피치/롤을 직접 얻는다(세로·가로 모두)
   App._gyroAngles = function(){
     const q=Sensor.quat; const f=qRot(q,[0,0,-1]), r=qRot(q,[1,0,0]);
@@ -2524,14 +2527,27 @@ const VRX = { install(App){
   App.getLook = function(){
     let yaw=0, pitch=0;
     if(window.Sensor && Sensor.hasHead){
-      const a=this._gyroAngles();
-      if(!this._baseYP){ this._baseYP={yaw:a.yaw, pitch:a.pitch}; this._rollBase=a.roll; this._sYaw=0; this._sPitch=0; this._sRoll=0; }
-      const ry = Math.atan2(Math.sin(a.yaw-this._baseYP.yaw), Math.cos(a.yaw-this._baseYP.yaw));
-      const rp = a.pitch - this._baseYP.pitch;
-      // 저역통과 스무딩 + 데드존: 고글 안에서 화면 덜덜 떨림 방지
+      let ry=0, rp=0;
+      if(Sensor.genericEvents>5){
+        // 1순위: RelativeOrientationSensor
+        const a=this._gyroAngles();
+        if(!this._baseYP){ this._baseYP={yaw:a.yaw, pitch:a.pitch}; this._rollBase=a.roll; this._sYaw=0; this._sPitch=0; this._sRoll=0; }
+        ry = Math.atan2(Math.sin(a.yaw-this._baseYP.yaw), Math.cos(a.yaw-this._baseYP.yaw));
+        rp = a.pitch - this._baseYP.pitch;
+      } else if(Sensor.rrEvents>5){
+        // 1.5순위: 순수 자이로 rotationRate (덜덜 떨림·짐벌락 완전 없음!)
+        if(!this._rrBase){ this._rrBase={yaw:Sensor.rrYaw||0, pitch:Sensor.rrPitch||0, roll:Sensor.rrRoll||0}; }
+        ry = (Sensor.rrYaw||0) - this._rrBase.yaw;
+        rp = (Sensor.rrPitch||0) - this._rrBase.pitch;
+      } else {
+        const a=this._gyroAngles();
+        if(!this._baseYP){ this._baseYP={yaw:a.yaw, pitch:a.pitch}; this._rollBase=a.roll; this._sYaw=0; this._sPitch=0; this._sRoll=0; }
+        ry = Math.atan2(Math.sin(a.yaw-this._baseYP.yaw), Math.cos(a.yaw-this._baseYP.yaw));
+        rp = a.pitch - this._baseYP.pitch;
+      }
       const dy = ry - (this._sYaw||0), dp = rp - (this._sPitch||0);
-      if(Math.abs(dy)>0.002) this._sYaw = (this._sYaw||0) + dy*0.18;
-      if(Math.abs(dp)>0.002) this._sPitch = (this._sPitch||0) + dp*0.18;
+      if(Math.abs(dy)>0.0015) this._sYaw = (this._sYaw||0) + dy*0.28;
+      if(Math.abs(dp)>0.0015) this._sPitch = (this._sPitch||0) + dp*0.28;
       yaw = this._sYaw||0; pitch = this._sPitch||0;
     }
     yaw += this.lookDrag.x; pitch += this.lookDrag.y;
@@ -2539,10 +2555,16 @@ const VRX = { install(App){
   };
   App.getHeadRoll = function(){
     if(window.Sensor && Sensor.hasHead){
-      const a=this._gyroAngles(); let r=a.roll - (this._rollBase===null||this._rollBase===undefined? a.roll: this._rollBase);
+      let r=0;
+      if(Sensor.genericEvents<=5 && Sensor.rrEvents>5){
+        if(!this._rrBase){ this._rrBase={yaw:Sensor.rrYaw||0, pitch:Sensor.rrPitch||0, roll:Sensor.rrRoll||0}; }
+        r = ((Sensor.rrRoll||0) - this._rrBase.roll)*R2D;
+      } else {
+        const a=this._gyroAngles(); r=a.roll - (this._rollBase===null||this._rollBase===undefined? a.roll: this._rollBase);
+      }
       while(r>180) r-=360; while(r<-180) r+=360;
       const dr = r - (this._sRoll||0);
-      if(Math.abs(dr)>0.15) this._sRoll = (this._sRoll||0) + dr*0.18;
+      if(Math.abs(dr)>0.15) this._sRoll = (this._sRoll||0) + dr*0.28;
       return this._sRoll||0;
     }
     return 0;
@@ -3297,8 +3319,9 @@ const SaberSfx={
 
 /* ----------------------- 센서 (방향 + 가속도) ----------------------- */
 const Sensor={
-  _inited:false, hasOrient:false, hasGyro:false, hasMotion:false, abs:false, orientEvents:0, motionEvents:0, genericEvents:0,
+  _inited:false, hasOrient:false, hasGyro:false, hasMotion:false, abs:false, orientEvents:0, motionEvents:0, genericEvents:0, rrEvents:0,
   alpha:0, beta:0, gamma:0, quat:[0,0,0,1], rawQuat:[0,0,0,1], gyroQuat:[0,0,0,1],
+  rrYaw:0, rrPitch:0, rrRoll:0, rrReady:false,
   gravLP:[0,0,9.81], lin:[0,0,0], linMag:0, lastMotionTs:0,
   lean:0, tiltFwd:0, _h:0, _vy:0, _still:0,
   swingSeq:0, _lastSwing:0, stepSeq:0, _lastStep:0, _peakArm:false,
@@ -3346,8 +3369,27 @@ const Sensor={
       this.hasMotion=true; this.motionEvents++;
       const now=performance.now(); let dt=(now-this.lastMotionTs)/1000; this.lastMotionTs=now;
       if(!(dt>0.004 && dt<0.2)) dt=1/60;
-      // 각속도(rotationRate) 적분 폴백: deviceorientation이 막혔을 때 고개 회전 추적
-      if(!this.hasOrient && this.genericEvents===0 && e.rotationRate){
+      // 1.5순위: 순수 자이로 각속도(rotationRate) 직접 적분 — 오일러 짐벌락·자력계 노이즈 0!
+      if(e.rotationRate && (e.rotationRate.alpha!=null || e.rotationRate.beta!=null || e.rotationRate.gamma!=null)){
+        const rr=e.rotationRate;
+        const aD=rr.alpha||0, bD=rr.beta||0, gD=rr.gamma||0;
+        // 정지 노이즈 컷(데드존 0.9 deg/s): 가만히 있을 때 덜덜 떨림 완전 제거
+        const dz=(v)=>Math.abs(v)<0.9?0:v;
+        const aR=dz(aD)*DEG, bR=dz(bD)*DEG, gR=dz(gD)*DEG;
+        if(aD!==0 || bD!==0 || gD!==0){ this.rrEvents++; this.hasGyro=true; this.desktop=false; this.rrReady=true; }
+        // 가로(VR 고글) 기준: 좌우 회전(yaw)=beta(폰 짧은 축), 상하(pitch)=gamma(폰 긴 축), 기울임(roll)=alpha(화면 수직축)
+        const ang=this._orientAngle();
+        if(ang===90){
+          this.rrYaw += bR*dt; this.rrPitch += gR*dt; this.rrRoll += aR*dt;
+        } else if(ang===-90 || ang===270){
+          this.rrYaw -= bR*dt; this.rrPitch -= gR*dt; this.rrRoll += aR*dt;
+        } else {
+          // 세로 화면
+          this.rrYaw += gR*dt; this.rrPitch += bR*dt; this.rrRoll += aR*dt;
+        }
+      }
+      // 구형 폴백: generic/rotationRate 모두 없을 때만 gyroQuat
+      if(!this.hasOrient && this.genericEvents===0 && !this.rrReady && e.rotationRate){
         const rr=e.rotationRate;
         const rx=(rr.alpha||0)*DEG, ry=(rr.beta||0)*DEG, rz=(rr.gamma||0)*DEG;
         if(Math.abs(rx)+Math.abs(ry)+Math.abs(rz)>0.0005){
@@ -4653,13 +4695,13 @@ const App={
     if(fbar){ fbar.style.display = (this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player') ? 'none' : 'flex'; }
     if(fb){
       if(Sensor.hasHead){
-        const srcTag = Sensor.genericEvents>5 ? 'G' : (Sensor.hasOrient ? 'O' : 'R');
-        fb.className='ok'; fb.textContent='🟢 v2·'+srcTag;
+        const srcTag = Sensor.genericEvents>5 ? 'G' : (Sensor.rrEvents>5 ? 'M' : (Sensor.hasOrient ? 'O' : 'R'));
+        fb.className='ok'; fb.textContent='🟢 v3·'+srcTag;
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.48'; fbar.style.transform='translateX(-50%) scale(0.82)'; }
       } else if(Sensor.desktop){
-        fb.className=''; fb.textContent='🟠 v2·없음';
+        fb.className=''; fb.textContent='🟠 v3·없음';
         if(fbar){ fbar.style.top='calc(8px + env(safe-area-inset-top))'; fbar.style.bottom='auto'; fbar.style.opacity='1'; fbar.style.transform='translateX(-50%)'; }
-      } else { fb.className=''; fb.textContent='v2 확인중…'; }
+      } else { fb.className=''; fb.textContent='v3 확인중…'; }
     }
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';

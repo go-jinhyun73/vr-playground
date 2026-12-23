@@ -1194,7 +1194,11 @@ function renderBox(g, input){
   const shx=(Math.random()-0.5)*shakeA*0.012, shy=(Math.random()-0.5)*shakeA*0.012, shr=(Math.random()-0.5)*shakeA*0.012;
   if(input.freeCam){ const fc=input.freeCam; St.camRig.position.set(fc.x, fc.y, fc.z); St.camRig.rotation.set(fc.pitch||0, fc.yaw||0, 0, 'YXZ'); }
   else { St.camRig.position.set(weave*0.24 + shx, 1.60 + shy + (g.knockT>0? -0.10:0) - Math.abs(weave)*0.03, 0.12);
-    St.camRig.rotation.set(pitch + shy*0.6, yaw + shx*0.6, -weave*0.32 + shr, 'YXZ'); }
+    if(input.quat && input.quat.length===4){ // v5: qRel(상대 쿼터니언)을 카메라에 그대로 — 클램프 없음
+      St.camRig.quaternion.set(input.quat[0], input.quat[1], input.quat[2], input.quat[3]);
+      const roll=-weave*0.32 + shr;
+      if(Math.abs(roll)>1e-5){ const qz=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1), roll); St.camRig.quaternion.multiply(qz); }
+    } else St.camRig.rotation.set(pitch + shy*0.6, -yaw + shx*0.6, -weave*0.32 + shr, 'YXZ'); }
   St.camL.rotation.set(0,0,0); St.camR.rotation.set(0,0,0);
 
   // 상대 위치: 거리 배율
@@ -1696,7 +1700,12 @@ function renderStage(o){
   const sc=V.scene, [W,H]=glWH();
   V.camL.aspect = stereo ? (W/2)/H : W/H; V.camL.fov = o.fov||68; V.camL.updateProjectionMatrix(); V.camR.aspect=V.camL.aspect; V.camR.fov=V.camL.fov; V.camR.updateProjectionMatrix();
   V.camL.position.set(stereo?-ipd/2:0,0,0); V.camR.position.set(stereo?ipd/2:0,0,0);
-  V.rig.position.set(o.x||0, o.y||1.55, o.z||0); V.rig.rotation.set(o.pitch||0, o.yaw||0, o.roll||0, 'YXZ');
+  V.rig.position.set(o.x||0, o.y||1.55, o.z||0);
+  if((kind==='sphere'||kind==='sphere180') && o.quat && o.quat.length===4){
+    V.rig.quaternion.set(o.quat[0], o.quat[1], o.quat[2], o.quat[3]);   // v5: 360/180 은 qRel 그대로(클램프 없음)
+  } else {
+    V.rig.rotation.set(o.pitch||0, -(o.yaw||0), 0, 'YXZ');                // 2D 극장: three.js +Y = 왼쪽이므로 -yaw
+  }
   const showTheater = kind==='theater', showSphere = kind==='sphere' || kind==='sphere180', showFace = kind==='face';
   V.screen.visible=showTheater; V.frame.visible=showTheater; V.stage.visible=showTheater; V.seats.visible=showTheater; V.flr.visible=showTheater; V.sphere.visible=(kind==='sphere'); V.half.visible=(kind==='sphere180');
   V.faceMesh.visible=showFace; V.faceBack.visible=showFace; V.bg.visible=showFace; V.glow.visible=showFace;
@@ -1754,6 +1763,7 @@ window.Box3D.hideBox = function(){ if(St.renderer) St.renderer.clear(); };
 const clamp=(v,a,b)=>v<a?a:(v>b?b:v), lerp=(a,b,t)=>a+(b-a)*t;
 const $=id=>document.getElementById(id);
 const D2R=Math.PI/180, R2D=180/Math.PI;
+function vwVH(){ const A=window.App; return [ (A&&A.W)||window.innerWidth||420, (A&&A.H)||window.innerHeight||760 ]; }
 const FONT='Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
 function fmtT(s){ s=Math.max(0,Math.floor(s||0)); const m=Math.floor(s/60), r=s%60; return m+':'+String(r).padStart(2,'0'); }
 function fmtSize(b){ if(b<1024) return b+'B'; if(b<1048576) return Math.round(b/1024)+'KB'; if(b<1073741824) return (b/1048576).toFixed(1)+'MB'; return (b/1073741824).toFixed(2)+'GB'; }
@@ -1781,6 +1791,7 @@ const VRUI = {
   msg:'', msgT:0, drag:false, lastTap:{id:null,t:0},
   lastSelectT:0, preview:false, stereo:false, hack:{},
   meta:{ title:'', sub:'', lines:[], bg:'gallery', anchorYaw:0, anchorPitch:0 },
+  overlayOverContent:false, guardUntil:0, lastActT:0, filt:{x:0,y:0,ok:false}, _dwellRef:null, _lastFx:0, _lastFy:0,
 
   init(){
     if(this._inited) return; this._inited=true;
@@ -1795,10 +1806,13 @@ const VRUI = {
   },
   setScreen(name, opts){
     this.active=true; this.screen=name; this.opts=opts||{}; this.t=0;
-    // 화면 기준 시야 = 지금 보는 방향으로 정렬(고개를 돌린 자리에서 메뉴가 뜸)
+    if(name!=='pause' && name!=='remote') this.overlayOverContent=false;
+    // v5: 화면이 바뀔 때마다 기준 자세를 지금 고개 방향으로 다시 잡는다(qBase = qNow)
+    if(window.App && App.resetLookBase) App.resetLookBase();
     const lk=window.App && App.getLook ? App.getLook() : {x:0,y:0};
     this.baseYaw = lk.x + (this.opts.anchorYaw||0); this.basePitch = lk.y + (this.opts.anchorPitch||0);
     this.dwell=0; this.focusId=null; this.focus=null; this.scroll=0; this.lastTap={id:null,t:0}; this._movedSinceScreen=false;
+    this.guardUntil=performance.now()+300; this.lastActT=performance.now(); this.filt.ok=false; this._dwellRef=null; this._lastFx=0; this._lastFy=0;
     this.build();
   },
   hide(){ this.active=false; this.screen=null; this.items=[]; this.meta={title:'',sub:'',lines:[],bg:'none'}; },
@@ -1810,41 +1824,61 @@ const VRUI = {
   },
   add(it){ this.items.push(it); return it; },
   item(id,label,sub,ux,uy,hw,hh,fn,extra){ const it=Object.assign({id,label,sub,ux,uy,hw,hh,onClick:fn}, extra||{}); this.items.push(it); return it; },
-  // 시선/마우스 → 커서 위치
   lookToRad(look){ return { x: look.x - this.baseYaw, y: look.y - this.basePitch }; },
-  K(W,H){ return (H/2)/0.62; }, // 세로 반시야 0.62rad 기준(양안 스테레오에서도 같은 각도 크기)
+  K(W,H){ return (H/2)/0.62; }, // 세로 반시야 0.62rad 기준 메뉴 배치 단위
+  // v5: 강제 가로(force-land) 캔버스 좌표 — 캔버스는 W=innerHeight × H=innerWidth
+  _local(e){
+    const fl=document.body && document.body.classList.contains('force-land');
+    if(fl) return { x: e.clientY, y: window.innerWidth - e.clientX };
+    return { x: e.clientX, y: e.clientY };
+  },
+  _appWH(){ const A=window.App; return { W:(A&&A.W)||window.innerWidth, H:(A&&A.H)||window.innerHeight }; },
   updateCursor(W, H, look, dt){
-    if(this.screen==='safety'){ const rem=Math.max(0,Math.ceil((this.opts.until||0)-performance.now()/1000)); const ready=rem<=0; if(ready!==!!this._safetyReady || (rem!==this._lastRem)){ this._safetyReady=ready; this._lastRem=rem; const fk=this.focusId; this.build(); if(fk){ const f=this.items.find(i=>i.id===fk); if(f){ const idx=this.items.indexOf(f); } } } }
-    else if(this.screen==='roundend'){ const O=this.opts||{}; const ai=Math.max(0,6-((this.opts&&this.opts._t0)? (performance.now()/1000-this.opts._t0):0)); }
-    const lx = look.x - this.baseYaw, ly = look.y - this.basePitch;
-    const K=this.K(W,H);
-    const m=this.pointer; const staleM = (performance.now()-m.movedAt) > 4000;
+    if(this.screen==='safety'){ const rem=Math.max(0,Math.ceil((this.opts.until||0)-performance.now()/1000)); const ready=rem<=0; if(ready!==!!this._safetyReady || (rem!==this._lastRem)){ this._safetyReady=ready; this._lastRem=rem; const fk=this.focusId; this.build(); } }
+    const now=performance.now();
+    // v5: 메뉴는 화면 가운데 고정. 고개 편차(look - base)로 커서가 화면을 가로질러 움직인다
+    //     커서만 EMA(τ=80ms) + 0.6° 데드존 · 좌우 ±0.50rad, 상하 ±0.30rad 에서 화면 끝
+    const lx0 = look.x - this.baseYaw, ly0 = look.y - this.basePitch;
+    let fx=lx0, fy=ly0;
+    if(dt>0){ const a=1-Math.exp(-dt/0.08); if(!this.filt.ok){ this.filt.x=lx0; this.filt.y=ly0; this.filt.ok=true; } else { this.filt.x+=(lx0-this.filt.x)*a; this.filt.y+=(ly0-this.filt.y)*a; } fx=this.filt.x; fy=this.filt.y; }
+    const r=Math.hypot(fx,fy), dz=0.6*D2R; let ux=fx, uy=fy;
+    if(r<dz){ ux=0; uy=0; } else if(r>0){ const k=(r-dz)/r; ux=fx*k; uy=fy*k; }
+    const m=this.pointer; const staleM = (now-m.movedAt) > 4000;
     this.cursor.usingMouse = (m.movedAt>0 && !staleM) || this.hack.forceMouse;
-    let cx, cy, ox=lx, oy=ly;
+    let cx, cy;
     if(this.cursor.usingMouse){ cx = clamp(m.x, 0, W); cy = clamp(m.y, 0, H); }
-    else {
-      // v4: 배경(메뉴)은 가만히 두고, 고개를 돌린 만큼 커서가 화면을 가르지롱 달린다
-      cx = clamp(W/2 + lx*K, 2, W-2); cy = clamp(H/2 - ly*K, 2, H-2);
-      ox = 0; oy = 0;
-    }
-    this.cursor.x=cx; this.cursor.y=cy; this.cursor.wx=ox + (cx-W/2)/K; this.cursor.wy=oy - (cy-H/2)/K;
-    // hover 판정
+    else { cx = clamp(W/2 + (ux/0.50)*(W/2), 2, W-2); cy = clamp(H/2 - (uy/0.30)*(H/2), 2, H-2); }
+    this.cursor.x=cx; this.cursor.y=cy; this.cursor.wx=ux; this.cursor.wy=uy;
+    // hover 판정 — 그리기와 같은 스크린 좌표(가운데 고정)
+    const K=this.K(W,H);
     let f=null;
     for(const it of this.items){
       if(it.hidden) continue;
-      const ex = it.ux - ox, ey = it.uy - oy;
-      const sx = W/2 + ex*K, sy = H/2 - ey*K;
+      if(it.scrollRow!==undefined && (it.scrollRow<this.scroll || it.scrollRow>this.scroll+3)) continue;
+      const sx = W/2 + it.ux*K, sy = H/2 - it.uy*K;
       if(cx>=sx-it.hw*K && cx<=sx+it.hw*K && cy>=sy-it.hh*K && cy<=sy+it.hh*K){ f=it; break; }
     }
-    const fid=f?f.id:null; const now=performance.now();
-    if(fid!==this.focusId){ this.focusId=fid; this.dwell=0; this.focusT0=now+250; if(fid) Sfx2.click(); }
+    const fid=f?f.id:null;
+    if(fid!==this.focusId){ this.focusId=fid; this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; if(fid) Sfx2.click(); }
     this.focus=f;
-    if(fid){ if(this.cursor.usingMouse && !this._movedSinceScreen){ this.dwell=0; } else { const held=(now-(this.focusT0||now))/1600; this.dwell=clamp(Math.max(this.dwell, held),0,1); if(held>=1){ this.dwell=0; this.focusT0=now+220; this.select(f); } } }
+    if(fid){
+      if(this.cursor.usingMouse && !this._movedSinceScreen){ this.dwell=0; }
+      else {
+        // 응시 리셋: 응시 시작 위치에서 2° 이상 흔들리면(또는 빠르게 돌면) 취소하고 250ms 다시 기다림
+        if(this._dwellRef && Math.hypot(fx-this._dwellRef.x, fy-this._dwellRef.y) > 2*D2R){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; }
+        const held=(now-(this.focusT0||now))/1600;
+        this.dwell=clamp(Math.max(this.dwell,held),0,1);
+        if(held>=1){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; this.select(f); }
+      }
+    } else { this.dwell=0; this._dwellRef=null; }
+    // 7초 무조작 → 콘텐츠 위 오버레이 자동 닫기
+    if(Math.hypot(fx-(this._lastFx||0), fy-(this._lastFy||0))>0.02 || this.cursor.usingMouse || m.down){ this._lastFx=fx; this._lastFy=fy; this.lastActT=now; }
+    if(this.overlayOverContent && !m.down && now-this.lastActT>7000){ this.closeContentOverlay(); }
   },
   hitAt(W,H,cx,cy){
-    const look=(window.App && App.getLook)? App.getLook():{x:0,y:0}; const lx=look.x-this.baseYaw, ly=look.y-this.basePitch; const K=this.K(W,H);
+    const K=this.K(W,H);
     for(const it of this.items){ if(it.hidden) continue; if(it.scrollRow!==undefined && (it.scrollRow<this.scroll || it.scrollRow>this.scroll+3)) continue;
-      const sx=W/2+(it.ux-lx)*K, sy=H/2-(it.uy-ly)*K; if(cx>=sx-it.hw*K && cx<=sx+it.hw*K && cy>=sy-it.hh*K && cy<=sy+it.hh*K) return it; }
+      const sx=W/2+it.ux*K, sy=H/2-it.uy*K; if(cx>=sx-it.hw*K && cx<=sx+it.hw*K && cy>=sy-it.hh*K && cy<=sy+it.hh*K) return it; }
     return null;
   },
   select(it){ if(!it) return; const now=performance.now();
@@ -1853,23 +1887,60 @@ const VRUI = {
   },
   onPointerMove(e){
     if(!this.active && !(window.App && ['player','face','media'].includes(App.mode))) return;
-    const m=this.pointer; m.x=e.clientX; m.y=e.clientY; m.movedAt=performance.now(); this._movedSinceScreen=true;
-    if(m.down && Math.hypot(e.clientX-m.downX, e.clientY-m.downY)>10){ m.dragging=true; }
+    const m=this.pointer; const pt=this._local(e); m.x=pt.x; m.y=pt.y;
+    if(!e.pointerType || e.pointerType==='mouse') m.movedAt=performance.now();
+    this._movedSinceScreen=true;
+    if(m.down && Math.hypot(pt.x-m.downX, pt.y-m.downY)>10){ m.dragging=true; }
     if(m.dragging && window.App && App.onDragLook){ App.onDragLook(e); }
   },
   onPointerDown(e){
-    const m=this.pointer; m.down=true; m.downAt=performance.now(); m.downX=e.clientX; m.downY=e.clientY; m.dragging=false;
-    // 게임 중 인게임 탭은 App이 처리
+    const m=this.pointer; const pt=this._local(e); m.down=true; m.downAt=performance.now(); m.downX=pt.x; m.downY=pt.y; m.dragging=false;
     if(window.App && App.mode && App.onGamePointer) { if(App.onGamePointer(e)) return; }
-    if(this.active && this.focus && !this.hack.noTap){ /* 탭 = 클릭: pointerup에서 처리 */ }
+  },
+  // v5: 콘텐츠(게임·영상) 위에 뜨는 메뉴 오버레이 — 열 때 기준 자세를 다시 잡고 커서를 가운데에서 출발
+  toggleContentOverlay(){
+    const App=window.App; if(!App || !App.mode) return;
+    if(this.active && this.overlayOverContent){ this.closeContentOverlay(); return; }
+    if(App.mode==='player'){ const P=App.player; if(!P.item || !P.el) return; P.remote=true; this.overlayOverContent=true; this.stereo=App.useStereo(); this.setScreen('remote'); return; }
+    if(App.paused){ try{ App.closePause(); }catch(e){} return; }
+    this.overlayOverContent=true; this.stereo=App.useStereo();
+    try{ if(App.togglePause) App.togglePause(); }catch(e){}
+  },
+  closeContentOverlay(){
+    const App=window.App; this.overlayOverContent=false;
+    if(App && App.mode==='player'){ App.player.remote=false; App.player._downSince=0; this.hide(); this.active=false; return; }
+    if(App && App.paused){ try{ App.closePause(); }catch(e){} return; }
+    this.hide(); this.active=false;
   },
   onPointerUp(e){
-    const m=this.pointer; const wasDrag=m.dragging; m.down=false; m.dragging=false;
+    const m=this.pointer; const wasDrag=m.dragging; const now=performance.now();
+    m.down=false; m.dragging=false;
     if(wasDrag) return;
-    if(window.App && App.mode && App.onGamePointerUp && App.onGamePointerUp(e)) return;
-    if(this.active){ /* 탭=즉시 선택(응시 응대 대체) — 직전 프레임을 기다리지 않고 지금 위치로 판정 */
-      const W=innerWidth, H=innerHeight; const ww=this.stereo? W/2:W; let px=e.clientX; if(this.stereo) px=px<ww? px : px-ww;
-      const it=this.hitAt(ww,H,px,e.clientY); this.dwell=0; if(it) this.select(it); }
+    const App=window.App; const mode=App && App.mode;
+    const wh=this._appWH(); const eyeW=this.stereo? wh.W/2 : wh.W;
+    // 콘텐츠 위 오버레이: 탭 = 커서 위치 클릭(터치 좌표 아님 — 고글 버튼은 늘 같은 자리를 찍으므로) / 빈 곳이면 닫기
+    if(this.active && this.overlayOverContent){
+      if(now < this.guardUntil) return;
+      let it=null;
+      if(this.cursor.usingMouse){ const pt=this._local(e); const px=(this.stereo && pt.x>=eyeW)? pt.x-eyeW : pt.x; it=this.hitAt(eyeW, wh.H, px, pt.y); }
+      else it=this.hitAt(eyeW, wh.H, this.cursor.x, this.cursor.y);
+      if(it){ this.dwell=0; this.select(it); } else this.closeContentOverlay();
+      return;
+    }
+    // 게임 중: 한 번 누르기 = 게임 동작(발사·펀치 등, 왼쪽 위 모서리 = 일시정지) · 길게(0.55초) 누르기 = 메뉴 오버레이
+    if(App && mode && ['boxing','saber','shoot','exercise','walk','hit','course','goggle','gun','ar'].includes(mode)){
+      if(now-(m.downAt||now) >= 550){ this.toggleContentOverlay(); return; }
+      if(App.onGamePointerUp && App.onGamePointerUp(e)) return;
+      return;
+    }
+    if(App && mode==='player'){ if(now < this.guardUntil) return; this.toggleContentOverlay(); return; }
+    if(App && App.onGamePointerUp && App.onGamePointerUp(e)) return;
+    if(this.active){
+      let it=null;
+      if(this.cursor.usingMouse){ const pt=this._local(e); const px=(this.stereo && pt.x>=eyeW)? pt.x-eyeW : pt.x; it=this.hitAt(eyeW, wh.H, px, pt.y); }
+      else it=this.hitAt(eyeW, wh.H, this.cursor.x, this.cursor.y);
+      this.dwell=0; if(it) this.select(it);
+    }
   },
   onWheel(e){
     if(!this.active && !(window.App && App.mode==='player')) return;
@@ -1896,8 +1967,8 @@ window.VRUI = VRUI;
 /* ---------------- VRUI 그리기 (좌우분할 지원) ---------------- */
 VRUI.draw = function(ctx, W, H, look, dt){
   ctx.clearRect(0,0,W,H);
-  // v4: 시선 커서 모드에서는 메뉴·배경을 제자리에 고정하고 커서만 움직인다
-  if(!VRUI.cursor.usingMouse) look = {x: VRUI.baseYaw===undefined?VRUI.baseYaw:VRUI.baseYaw, y: VRUI.basePitch};
+  // v5: 메뉴는 화면 가운데 고정(그리기·hover·탭 판정 모두 같은 스크린 좌표), 커서만 고개를 따라 움직인다
+  look = {x: VRUI.baseYaw, y: VRUI.basePitch};
   const stereo = VRUI.stereo;
   const eyes = stereo?2:1;
   for(let i=0;i<eyes;i++){
@@ -2128,7 +2199,7 @@ function smallBtn(ui,id,label,ux,uy,hw,fn,extra){ return ui.item(id,label,sub0(d
 function dot(x){ return x; } function sub0(){ return undefined; }
 
 VRSCREENS.home = function(ui){
-  const eyeW=(window.innerWidth||420)/(ui.stereo? 2:1), aspect=eyeW/(window.innerHeight||760);
+  const _wh=vwVH(); const eyeW=_wh[0]/(ui.stereo? 2:1), aspect=eyeW/_wh[1];
   const narrow = aspect < 0.62;
   ui.meta={ title:'🥽 VR 놀이터', sub: narrow? '모드 골라 시작 · 고개(커서)로 조작' : '모드를 골라 시작 — 폰 하나로 · 돈 안 들어요 · 고개(커서)로 조작', lines:[], bg:'gallery' };
   const defs=[
@@ -2265,7 +2336,7 @@ VRSCREENS.saber = function(ui){
       {t:'③ 총알에 맞으면 ♥ -1 · 2분 한 판 · 주변 1.5m 비우기 · 제자리에서만 · 고글 없이 손에 들고', c:'#ffd93d'},
       {t:'색을 고르세요 (기본 파랑)', c:'#93a4c4'}
     ], linesTop:0.40 };
-  const eyeW=(window.innerWidth||420)/(ui.stereo? 2:1), nar=(eyeW/(window.innerHeight||760))<0.62;
+  const _wh=vwVH(); const eyeW=_wh[0]/(ui.stereo? 2:1), nar=(eyeW/_wh[1])<0.62;
   SABER.COLORS.forEach((c,i)=>{ const x= nar? (-0.085+(i%2)*0.17) : (-0.33+i*0.22), y= nar? (0.05-Math.floor(i/2)*0.085) : 0.03;
     ui.item('col_'+c.k, '● '+c.name, '', x, y, nar?0.080:0.095, 0.05, ()=>{ App.saberColor=c.k; ui.build(); }, { selected: cur===c.k, col: cur===c.k? 'rgba(60,90,140,0.92)':undefined }); });
   if(nar){
@@ -2284,7 +2355,7 @@ VRSCREENS.shoot = function(ui){
       {t:'2대: 🕶 고글 폰(시점·화면) + 🔫 총 폰(겨누기·발사 · 후면 카메라로 방을 비춤) — 같은 와이파이·같은 피클 계정', b:true},
       {t:'적이 빨간 링이 차고 나서 쏘기 전에 맞히세요 · 고개를 숙이면 엄폐(총알 피함)', c:'#ffd93d'}
     ], linesTop:0.36 };
-  const nar=((window.innerWidth||420)/(ui.stereo?2:1)/(window.innerHeight||760))<0.62;
+  const _wh=vwVH(); const nar=(_wh[0]/(ui.stereo?2:1)/_wh[1])<0.62;
   if(nar){
     bigCard(ui,'one','🎯 폰 하나로 시작','3분 한 판', 0, 0.02, ()=>App.vrStartShoot(), {hw:0.135,hh:0.06});
     bigCard(ui,'two','🕶 사격 2대 (고글+손 폰)','두 폰 연결', 0, -0.09, ()=>ui.setScreen('shoot2'), {hw:0.135,hh:0.06});
@@ -2303,7 +2374,7 @@ VRSCREENS.shoot2 = function(ui){
       {t:'③ 총 폰에서 [조준 맞추기] → [게임 시작] → 고글이 4초 세고 시작!', b:true},
       {t:'총 폰은 후면 카메라로 방을 비추며 화면을 두드려 발사 · 연결이 안 되면 고글 화면 단독으로도 돼요(두드려 쏘기)', c:'#93a4c4'}
     ], linesTop:0.42 };
-  const nar=((window.innerWidth||420)/(ui.stereo?2:1)/(window.innerHeight||760))<0.62;
+  const _wh=vwVH(); const nar=(_wh[0]/(ui.stereo?2:1)/_wh[1])<0.62;
   if(nar){
     bigCard(ui,'goggle','🕶 고글 화면 (A) — 번호','시점·화면', 0, -0.08, ()=>App.startGoggle(), {hw:0.135,hh:0.06});
     bigCard(ui,'gun','🔫 총 화면 (B) — 번호 넣기','겨누기·발사', 0, -0.19, ()=>App.startGun(), {hw:0.135,hh:0.06});
@@ -2323,7 +2394,7 @@ VRSCREENS.exercise = function(ui){
       {t:'· 3분 한 판 · 제자리에서만 · 주변 1.5m 비우기 · 어지러우면 바로 멈추기', c:'#ffd93d'},
       {t:'이 모드는 한 화면(입체 아님)이에요', c:'#93a4c4'}
     ], linesTop:0.36 };
-  const nar=((window.innerWidth||420)/(ui.stereo?2:1)/(window.innerHeight||760))<0.62;
+  const _wh=vwVH(); const nar=(_wh[0]/(ui.stereo?2:1)/_wh[1])<0.62;
   if(nar){
     bigCard(ui,'go','🤸 운동 시작 (3분)','제자리 동작만', 0, -0.06, ()=>App.vrStartExercise(), {hw:0.135,hh:0.06});
     smallBtn(ui,'back','← 홈으로',0,-0.20,0.11,()=>ui.setScreen('home'));
@@ -2519,42 +2590,24 @@ const VRX = { install(App){
   App.useStereo = function(){ if(this.preview) return true; if(Q.get('stereo')==='1') return true; return !this.debug; };
 
   /* ---------- 시점(자이로/드래그) ---------- */
+  App.recenterLook = function(){ if(window.Sensor && Sensor.recenter) Sensor.recenter(); };
   App.resetLookBase = function(){
-    this.lookDrag={x:0,y:0}; this._baseYP=null; this._rollBase=null; this._sYaw=0; this._sPitch=0; this._sRoll=0;
-    if(window.Sensor){ this._rrBase={yaw:Sensor.rrYaw||0, pitch:Sensor.rrPitch||0, roll:Sensor.rrRoll||0}; }
+    this.lookDrag={x:0,y:0}; this._baseYP=null; this._rollBase=null;
+    if(window.Sensor && Sensor.recenter) Sensor.recenter();
   };
-  // 기기 쿼터니언 → 시점: 앞(-Z)·오른쪽(+X) 축을 세계 좌표로 회전해 요/피치/롤을 직접 얻는다(세로·가로 모두)
+  // v5: 시점은 Sensor의 qRel(상대 쿼터니언)에서 바로 뽑는다. yaw + = 오른쪽, pitch + = 위, 클램프 없음
   App._gyroAngles = function(){
-    const q=Sensor.quat; const f=qRot(q,[0,0,-1]), r=qRot(q,[1,0,0]);
-    return { yaw: Math.atan2(-f[0], -f[2]), pitch: Math.asin(clamp(f[1],-1,1)), roll: -Math.asin(clamp(r[1],-1,1))*R2D };
+    if(window.Sensor && Sensor.hasHead && !Sensor.desktop){ const yp=Sensor.yawPitch(); return { yaw:yp.yaw, pitch:yp.pitch, roll:Sensor.rollDeg() }; }
+    return { yaw:this.lookDrag.x||0, pitch:this.lookDrag.y||0, roll:0 };
   };
   App.getLook = function(){
     let yaw=0, pitch=0;
-    if(window.Sensor && Sensor.hasHead){
-      let ry=0, rp=0;
-      {
-        const a=this._gyroAngles();
-        if(!this._baseYP){ this._baseYP={yaw:a.yaw, pitch:a.pitch}; this._rollBase=a.roll; this._sYaw=0; this._sPitch=0; this._sRoll=0; }
-        ry = Math.atan2(Math.sin(a.yaw-this._baseYP.yaw), Math.cos(a.yaw-this._baseYP.yaw));
-        rp = a.pitch - this._baseYP.pitch;
-      }
-      const dy = ry - (this._sYaw||0), dp = rp - (this._sPitch||0);
-      if(Math.abs(dy)>0.0015) this._sYaw = (this._sYaw||0) + dy*0.5;
-      if(Math.abs(dp)>0.0015) this._sPitch = (this._sPitch||0) + dp*0.5;
-      yaw = this._sYaw||0; pitch = this._sPitch||0;
-    }
+    if(window.Sensor && Sensor.hasHead && !Sensor.desktop){ const yp=Sensor.yawPitch(); yaw=yp.yaw; pitch=yp.pitch; }
     yaw += this.lookDrag.x; pitch += this.lookDrag.y;
-    return { x: clamp(yaw, -1.5, 1.5), y: clamp(pitch, -0.95, 0.95) };
+    return { x: yaw, y: pitch };
   };
   App.getHeadRoll = function(){
-    if(window.Sensor && Sensor.hasHead){
-      let r=0;
-      { const a=this._gyroAngles(); r=a.roll - (this._rollBase===null||this._rollBase===undefined? a.roll: this._rollBase); }
-      while(r>180) r-=360; while(r<-180) r+=360;
-      const dr = r - (this._sRoll||0);
-      if(Math.abs(dr)>0.15) this._sRoll = (this._sRoll||0) + dr*0.5;
-      return this._sRoll||0;
-    }
+    if(window.Sensor && Sensor.hasHead && !Sensor.desktop) return clamp(Sensor.rollDeg(), -90, 90);
     return 0;
   };
   App.onDragLook = function(e){
@@ -2584,21 +2637,32 @@ const VRX = { install(App){
     if(!this.mode) return;
     if(this.mode==='player'){ this.playerCmd('toggle'); return; }
     if(this.paused){ this.closePause(); return; }
-    this.paused=true; VRUI.stereo=this.useStereo(); VRUI.setScreen('pause');
+    this.paused=true; VRUI.stereo=this.useStereo(); VRUI.setScreen('pause'); VRUI.overlayOverContent=true;
     try{ if(this.mode==='saber' && typeof SaberSfx!=='undefined') SaberSfx.set(false,0); }catch(e){}
     try{ if(this.mode==='gun'){ $('gun-hud').style.display='none'; const gc=$('gun-cam'); if(gc) gc.style.display='none'; } }catch(e){}
   };
   App.openPause = function(){ this.togglePause(); };
-  App.closePause = function(){ this.paused=false; try{ $('pause').style.display='none'; }catch(e){} VRUI.hide(); VRUI.cursorOn=(this.mode==='face'); if(this.mode==='face'){ VRUI.setScreen('face'); }
+  App.closePause = function(){ this.paused=false; try{ $('pause').style.display='none'; }catch(e){} VRUI.hide(); VRUI.overlayOverContent=false; VRUI.cursorOn=(this.mode==='face'); if(this.mode==='face'){ VRUI.setScreen('face'); }
     try{ if(this.mode==='gun'){ $('gun-hud').style.display='block'; if(this.gunShowHud) this.gunShowHud(); } }catch(e){} };
 
   /* ---------- VR 프레임 루프 ---------- */
+  App.drawDebugHud = function(){
+    if(!Sensor) return; const ctx=this.ctx, W=this.W, H=this.H; const l=Sensor.yawPitch();
+    const l1='v5 '+Sensor.evType+(Sensor.abs?'(abs)':'')+' · '+Sensor.hz.toFixed(0)+'Hz · orient '+Sensor._orientAngle()+'° · fl '+(this.forceLand?1:0)+' · '+W+'×'+H;
+    const l2='α '+Sensor.alpha.toFixed(1)+' β '+Sensor.beta.toFixed(1)+' γ '+Sensor.gamma.toFixed(1)+' · yaw '+(l.yaw*RAD).toFixed(1)+'° pitch '+(l.pitch*RAD).toFixed(1)+'°'+(Sensor.hasMotion?' · m '+Sensor.motionEvents:'');
+    ctx.save(); ctx.font='700 12px monospace'; ctx.textAlign='left'; ctx.textBaseline='top';
+    const arr=[l1,l2];
+    for(let i=0;i<arr.length;i++){ const tw=Math.min(W-8, ctx.measureText(arr[i]).width); ctx.fillStyle='rgba(0,0,0,0.62)'; ctx.fillRect(4, 4+i*16, tw+10, 15); ctx.fillStyle='#9dffb0'; ctx.fillText(arr[i], 8, 6+i*16); }
+    ctx.restore();
+  };
   App.frame = function(ts){
     requestAnimationFrame(t=>this.frame(t));
     let dt=(ts-this.lastT)/1000; this.lastT=ts; if(!(dt>0)||dt>0.08) dt=0.016;
     VRUI.stereo=this.useStereo(); VRUI.preview=this.preview; VRUI.dt=dt;
     if(this.paused){ // 일시정지: 메뉴만
-      const look=this.getLook(); if(VRUI.active){ VRUI.updateCursor(VRUI.stereo? this.W/2 : this.W, this.H, look, dt); VRUI.draw(this.ctx, this.W, this.H, look, dt); } else { this.ctx.clearRect(0,0,this.W,this.H); } return;
+      const look=this.getLook(); if(VRUI.active){ VRUI.updateCursor(VRUI.stereo? this.W/2 : this.W, this.H, look, dt); VRUI.draw(this.ctx, this.W, this.H, look, dt); } else { this.ctx.clearRect(0,0,this.W,this.H); }
+      if(this.debug) this.drawDebugHud();
+      return;
     }
     const M=this.mode;
     if(M==='boxing') this.tickBoxing(dt);
@@ -2619,6 +2683,7 @@ const VRX = { install(App){
     if(VRUI.active && (M==='walk'||M==='hit'||M==='saber')){
       const look=this.getLook(); VRUI.stereo=this.useStereo(); VRUI.updateCursor(VRUI.stereo? this.W/2 : this.W, this.H, look, dt); VRUI.draw(this.ctx, this.W, this.H, look, dt);
     }
+    if(this.debug) this.drawDebugHud();
   };
   App.tickHome = function(dt){
     const look=this.getLook();
@@ -2887,9 +2952,10 @@ const VRX = { install(App){
   /* ---------- 권투 프레임 ---------- */
   App.tickBoxing = function(dt){
     const g=this.game; if(!g) return; const ctx=this.ctx, W=this.W, H=this.H; const stereo=this.useStereo(); const look=this.getLook();
+    const hq=(window.Sensor && Sensor.hasHead && !Sensor.desktop)? Sensor.rawViewQuat() : null;
     if(g.boxKind===undefined) g.boxKind=this.boxKind||'vr';
     if(g.state==='count'){
-      g.countdown-=dt; BoxView.draw(ctx,W,H,g,{stereo, vr:!this.debug, look, dt, ipd:this.ipd, tip:this.boxTip, touchUI:false});
+      g.countdown-=dt; BoxView.draw(ctx,W,H,g,{stereo, vr:!this.debug, look, quat:hq, dt, ipd:this.ipd, tip:this.boxTip, touchUI:false});
       if(g.countdown<=0){ g.start(); Sfx.go(); if(window.Sfx2) Sfx2.bell(); }
       return;
     }
@@ -2929,7 +2995,7 @@ const VRX = { install(App){
         else if(ev.type==='block') this.boxVibrate(VP.진동_가드_패턴);
       }
       g.events.length=0;
-      BoxView.draw(ctx,W,H,g,{stereo, vr:!this.debug, look, dt, ipd:this.ipd, touchUI:(this.boxTouchOn && g.state==='playing'), hold:this.boxHold, tip:this.boxTip});
+      BoxView.draw(ctx,W,H,g,{stereo, vr:!this.debug, look, quat:hq, dt, ipd:this.ipd, touchUI:(this.boxTouchOn && g.state==='playing'), hold:this.boxHold, tip:this.boxTip});
       if(g.state==='over' && !this.resultShown && !this._boxResShown){
         this._boxResShown=true;
         const grade=g.grade? g.grade():'-'; let best=false, rec=0;
@@ -2943,7 +3009,7 @@ const VRX = { install(App){
       }
       return;
     }
-    BoxView.draw(ctx,W,H,g,{stereo, vr:!this.debug, look, dt, ipd:this.ipd, tip:this.boxTip});
+    BoxView.draw(ctx,W,H,g,{stereo, vr:!this.debug, look, quat:hq, dt, ipd:this.ipd, tip:this.boxTip});
   };
   App.boxNextRound = function(){
     const g=this.game; if(!g) return; this._roundScreenShown=false;
@@ -2988,7 +3054,7 @@ const VRX = { install(App){
     this._applyStageKind(P, shape, layout);
     // 플레이리스트
     const tab = UIS.tab||'all'; P.list = MediaLib.filtered({tab: tab, query:'', sort:UIS.sort}); if(!P.list.find(x=>x.id===item.id)) P.list=MediaLib.items.slice(); P.idx=P.list.findIndex(x=>x.id===item.id);
-    this.cleanupDual(); this.hideHtml(); VRUI.hide(); VRUI.active=false; VRUI.cursorOn=false; this.hideResult(); this.mode='player'; this.paused=false;
+    this.cleanupDual(); this.hideHtml(); VRUI.hide(); VRUI.active=false; VRUI.cursorOn=false; this.hideResult(); this.mode='player'; this.paused=false; this.resetLookBase();
     try{ if(this.player.el){ const pr=this.player.el.play(); if(pr&&pr.catch) pr.catch(()=>{}); } }catch(e){}
     Box3D.init(); Box3D.show(true); Sfx.ensure();
     VRUI.toast('▶ '+(item.name||'영상')+' · 아래를 0.6초 내려다보면 리모컨');
@@ -3003,8 +3069,8 @@ const VRX = { install(App){
   };
   App.playerCmd = function(cmd){
     const P=this.player; const v=P.el;
-    if(cmd==='list'){ this.stopPlayer(); VRUI.setScreen('library'); return; }
-    if(cmd==='game'){ this.stopPlayer(); VRUI.setScreen('box'); return; }
+    if(cmd==='list'){ this.stopPlayer(); this.mode=null; VRUI.setScreen('library'); return; }
+    if(cmd==='game'){ this.stopPlayer(); this.mode=null; VRUI.setScreen('box'); return; }
     if(cmd==='home'){ this.goHomeVR(); return; }
     if(!P.item) return;
     if(cmd==='toggle'){ if(!v) return; if(v.paused){ v.play().catch(()=>{}); } else { v.pause(); P.saveResume(); } P.refreshRemote(); return; }
@@ -3034,6 +3100,7 @@ const VRX = { install(App){
   App.tickPlayer = function(dt){
     const P=this.player, ctx=this.ctx, W=this.W, H=this.H; const stereo=this.useStereo(); const look=this.getLook();
     if(!P.item) { this.goHomeVR(); return; }
+    if(VRUI.active && VRUI.screen && VRUI.screen!=='remote'){ VRUI.stereo=stereo; VRUI.updateCursor(stereo? W/2:W, H, look, dt); VRUI.draw(ctx,W,H,look,dt); return; }
     const v=P.el; const dur=(v&&v.duration)||P.item.duration||0, cur=(v&&v.currentTime)||0, paused=v? v.paused : true;
     // 이어보기 저장(5초마다)
     P.lastSave+=dt; if(P.lastSave>5){ P.lastSave=0; P.saveResume(); if(P.item.src==='url' && P.item.id){ const loc=JSON.parse(localStorage.getItem('vr_resume')||'{}'); loc[P.item.id]=cur; try{ localStorage.setItem('vr_resume', JSON.stringify(loc)); }catch(e){} } }
@@ -3044,18 +3111,21 @@ const VRX = { install(App){
     else { P._sbs=null; P._ou=null; }
     const aspect = (v&&v.videoWidth&&v.videoHeight)? v.videoWidth/v.videoHeight : (P.item.w&&P.item.h? P.item.w/P.item.h : 16/9);
     const asp = P.layout==='sbs'? aspect*2 : (P.layout==='ou'? aspect*2 : aspect); // SBS/OU 파일은 가로(또는 세로)가 두 배로 담김
-    const ok=Box3D.renderStage({ kind:P.kind, tex:tL, texR:tR, stereo, ipd:this.ipd, yaw:look.x, pitch:look.y, fov:P.fov, tex0:null,
+    const qv=(window.Sensor && Sensor.hasHead && !Sensor.desktop)? Sensor.rawViewQuat() : null;
+    const isTheater=(P.kind==='theater');
+    const ok=Box3D.renderStage({ kind:P.kind, tex:tL, texR:tR, stereo, ipd:this.ipd, quat:qv,
+      yaw: isTheater? clamp(look.x,-1.05,1.05) : look.x, pitch: isTheater? clamp(look.y,-0.7,0.7) : look.y, fov:P.fov, tex0:null,
       x:0, y:1.55, z:0, size:P.size, dist:P.dist, aspect:asp, lookYaw:look.y?0:look.x, lookPitch:look.y, screenY:0.22 });
     if(!ok){ /* WebGL 없음 */ }
     // 밝기
     if(P.bright>0){ ctx.fillStyle='rgba(0,0,0,'+clamp(P.bright,0,0.75)+')'; ctx.fillRect(0,0,W,H); }
     else if(P.bright<0){ ctx.fillStyle='rgba(255,255,255,'+clamp(-P.bright,0,0.5)+')'; ctx.fillRect(0,0,W,H); }
     // 리모컨: 아래를 0.6초 내려다보면
-    if(look.y < -0.30){ if(!P._downSince) P._downSince=performance.now(); } else P._downSince=0;
-    if(!P.remote && P._downSince && performance.now()-P._downSince>600){ P.remote=true; VRUI.stereo=stereo; VRUI.baseYaw=look.x; VRUI.basePitch=look.y-0.02; VRUI.setScreen('remote'); }
-    else if(P.remote && look.y > -0.06){ P.remote=false; VRUI.hide(); VRUI.active=false; }
-    // 고개 좌우 빠른 넘김(25° 이상 → 되돌리면 확정)
-    this.updateFlick(look, dt);
+    if(!P.remote && look.y < -0.30){ if(!P._downSince) P._downSince=performance.now(); } else if(!P.remote) P._downSince=0;
+    if(!P.remote && P._downSince && performance.now()-P._downSince>600){ P.remote=true; VRUI.stereo=stereo; VRUI.setScreen('remote'); P.flick=null; P.flickBaseX=null; P.flickT=0; }
+    else if(P.remote && !VRUI.overlayOverContent && look.y > 0.10){ P.remote=false; VRUI.hide(); VRUI.active=false; P.flick=null; P.flickBaseX=null; P.flickT=0; }
+    // 고개 좌우 빠른 넘김(25° 이상 → 되돌리면 확정) — 리모컨/메뉴 중엔 끔
+    if(P.remote){ P.flick=null; P.flickT=0; P.flickBaseX=look.x; } else this.updateFlick(look, dt);
     // HUD (2D 오버레이, 좌우분할)
     ctx.clearRect(0,0,W,H);
     if(P.remote){ VRUI.updateCursor(stereo? W/2:W, H, look, dt); VRUI.draw(ctx,W,H,look,dt); }
@@ -3305,11 +3375,12 @@ const SaberSfx={
   hurt(){ if(Sfx.muted||!Sfx.ctx) return; try{ Sfx.tone(160,50,0.32,'sawtooth',0.32); Sfx.noise(0.2,0.3); }catch(e){} }
 };
 
-/* ----------------------- 센서 (방향 + 가속도) ----------------------- */
+/* ----------------------- 센서 v5: deviceorientation 상대 쿼터니언 + 가속도 ----------------------- */
 const Sensor={
   _inited:false, hasOrient:false, hasGyro:false, hasMotion:false, abs:false, orientEvents:0, motionEvents:0, genericEvents:0, rrEvents:0,
-  alpha:0, beta:0, gamma:0, quat:[0,0,0,1], rawQuat:[0,0,0,1], gyroQuat:[0,0,0,1],
-  rrYaw:0, rrPitch:0, rrRoll:0, rrReady:false,
+  alpha:0, beta:0, gamma:0, quat:[0,0,0,1], rawQuat:[0,0,0,1],
+  qNow:[0,0,0,1], qBase:null,
+  evType:'', hz:0, _n:0, _t0:0,
   gravLP:[0,0,9.81], lin:[0,0,0], linMag:0, lastMotionTs:0,
   lean:0, tiltFwd:0, _h:0, _vy:0, _still:0,
   swingSeq:0, _lastSwing:0, stepSeq:0, _lastStep:0, _peakArm:false,
@@ -3320,66 +3391,30 @@ const Sensor={
     try{ if(document.body && document.body.classList.contains('force-land')) return 90; }catch(e){}
     try{ if(screen.orientation && typeof screen.orientation.angle==='number') return screen.orientation.angle; return window.orientation||0; }catch(err){ return 0; }
   },
-  get hasHead(){ return this.hasOrient || this.hasGyro; },
+  get hasHead(){ return this.hasOrient; },
   init(){
     if(this._inited) return; this._inited=true;
-    // 1순위: Generic Sensor API (RelativeOrientationSensor) — 자력계 노이즈·짐벌락 없는 진짜 자이로 쿼터니언!
-    try{
-      const Cls=window.RelativeOrientationSensor || window.AbsoluteOrientationSensor;
-      if(typeof Cls==='function'){
-        const s=new Cls({frequency:60, referenceFrame:'device'});
-        s.addEventListener('reading', ()=>{
-          if(!s.quaternion) return;
-          this.hasGyro=true; this.desktop=false; this.genericEvents++;
-          let q=[s.quaternion[0], s.quaternion[1], s.quaternion[2], s.quaternion[3]];
-          q=qMul(qAxis(1,0,0,-Math.PI/2), q);
-          q=qMul(q, qAxis(0,0,1,-this._orientAngle()*DEG));
-          this.gyroQuat=q; this.quat=q; this.rawQuat=q; this._posture();
-        });
-        s.addEventListener('error', ()=>{});
-        s.start();
-      }
-    }catch(err){}
-    // 2순위: deviceorientation (RelativeSensor가 안 올 때만 사용 — Z-X'-Y'' 정석 쿼터니언)
+    // v5: deviceorientation 하나만!! (deviceorientationabsolute · rotationRate 적분 · RelativeOrientationSensor 안 씀)
     const onO=(e)=>{
-      if(this.genericEvents>5) return; // RelativeOrientationSensor가 살아 있으면 떨림 없는 1순위 유지
+      if(e.type!=='deviceorientation') return;
       if(e.alpha==null && e.beta==null && e.gamma==null) return;
-      if(this.abs && e.type==='deviceorientation') return;
-      if(e.type==='deviceorientationabsolute') this.abs=true;
       this.hasOrient=true; this.desktop=false; this.orientEvents++;
+      this.evType='deviceorientation'; this.abs=!!e.absolute;
       this.alpha=e.alpha||0; this.beta=e.beta||0; this.gamma=e.gamma||0;
-      const o=this._orientAngle();
-      this.rawQuat=qFromDevice(this.alpha,this.beta,this.gamma,o); this.quat=this.rawQuat; this._posture();
+      // W3C Z-X'-Y'' → Y-up 카메라 쿼터니언 (화면 회전 보정 포함 · 상대 델타에선 상쇄됨)
+      this.qNow=qFromDevice(this.alpha,this.beta,this.gamma,this._orientAngle());
+      if(!this.qBase) this.qBase=this.qNow.slice();
+      // 세계 기준 상대 델타: qRel = qNow ⊗ qBase⁻¹
+      const rel=qMul(this.qNow, qInv(this.qBase));
+      this.quat=rel; this.rawQuat=rel;
+      this._n++; const t=performance.now(); if(t-this._t0>1000){ this.hz=this._n*1000/Math.max(1,t-this._t0); this._n=0; this._t0=t; }
+      this._posture();
     };
-    window.addEventListener('deviceorientationabsolute', onO);
     window.addEventListener('deviceorientation', onO);
     const onM=(e)=>{
       this.hasMotion=true; this.motionEvents++;
       const now=performance.now(); let dt=(now-this.lastMotionTs)/1000; this.lastMotionTs=now;
       if(!(dt>0.004 && dt<0.2)) dt=1/60;
-      // 1.5순위: 순수 자이로 각속도(rotationRate) 직접 적분 — 오일러 짐벌락·자력계 노이즈 0!
-      if(e.rotationRate && (e.rotationRate.alpha!=null || e.rotationRate.beta!=null || e.rotationRate.gamma!=null)){
-        const rr=e.rotationRate;
-        const aD=rr.alpha||0, bD=rr.beta||0, gD=rr.gamma||0;
-        // 정지 노이즈 컷(데드존 0.9 deg/s): 가만히 있을 때 덜덜 떨림 완전 제거
-        const dz=(v)=>Math.abs(v)<0.9?0:v;
-        const aR=dz(aD)*DEG, bR=dz(bD)*DEG, gR=dz(gD)*DEG;
-        if(aD!==0 || bD!==0 || gD!==0){ this.rrEvents++; this.hasGyro=true; this.desktop=false; this.rrReady=true; }
-        // v4: 기기 좌표계 그대로 쿼터니언 적분(rotationRate.alpha=z, beta=x, gamma=y 축)
-        // 화면 회전 각도와 무관하게 물리적으로 옳은 회전이라 좌우·상하 축이 섭이지 않는다.
-        if(Math.abs(aR)+Math.abs(bR)+Math.abs(gR)>0.00005){
-          const dq=qMul(qAxis(0,0,1,aR*dt), qMul(qAxis(1,0,0,bR*dt), qAxis(0,1,0,gR*dt)));
-          const gq=qMul(this.gyroQuat, dq);
-          const L=Math.hypot(gq[0],gq[1],gq[2],gq[3])||1;
-          this.gyroQuat=[gq[0]/L,gq[1]/L,gq[2]/L,gq[3]/L];
-        }
-        // RelativeOrientationSensor가 살아 있으면 그쪽(무누적)을 쓰고, 없으면 자이로 쿼터니언을 쓴다
-        if(this.genericEvents<=5){
-          let gs=qMul(qAxis(1,0,0,-Math.PI/2), this.gyroQuat);
-          gs=qMul(gs, qAxis(0,0,1,-this._orientAngle()*DEG));
-          this.quat=gs; this.rawQuat=gs; this._posture();
-        }
-      }
       const g=e.accelerationIncludingGravity||{x:0,y:0,z:0};
       const gx=g.x||0, gy=g.y||0, gz=g.z||0;
       const k=1-Math.exp(-dt/0.25);
@@ -3439,18 +3474,22 @@ const Sensor={
   },
   isDucked(){ if(this.keys.down) return true; return this.tiltFwd<-20 || this._h<-0.22; },
   leanDeg(){ if(this.keys.right) return 30; if(this.keys.left) return -30; if(this.desktop) return 0; return this.lean; },
+  // 최근접 기준 자세: qBase = qNow → 지금 보는 방향이 정면(0,0)
+  recenter(){
+    if(!this.hasOrient){ this.qBase=null; this.quat=[0,0,0,1]; this.rawQuat=[0,0,0,1]; this.baseYaw=0; this.basePitch=0; this.baseSet=true; return; } // 첫 이벤트가 기준이 됨
+    this.qBase=this.qNow.slice(); const rel=qMul(this.qNow,qInv(this.qBase)); this.quat=rel; this.rawQuat=rel; const yp=this.yawPitch(); this.baseYaw=yp.yaw; this.basePitch=yp.pitch; this.baseSet=true; this._posture();
+  },
   setBase(){
-    if(this.desktop||!this.hasHead){ this.dx=0; this.dy=0; this.baseYaw=0; this.basePitch=0; this.baseSet=true; return; }
-    const yp=qYawPitch(this.quat); this.baseYaw=yp.yaw; this.basePitch=yp.pitch; this.baseSet=true;
+    if(this.desktop||!this.hasHead){ this.dx=0; this.dy=0; this.baseYaw=0; this.basePitch=0; this.baseSet=true; this.qBase=this.qNow.slice(); return; }
+    this.recenter();
   },
-  rawViewQuat(){
-    if(this.desktop||!this.hasHead) return qFromYP(this.dx*1.15, -this.dy*0.72);
-    let q=qMul(qAxis(0,1,0,this.baseYaw), this.quat);
-    q=qMul(qAxis(1,0,0,-this.basePitch), q);
-    return q;
-  },
+  rel(){ return this.qBase? qMul(this.qNow,qInv(this.qBase)) : this.qNow; },
+  // 라디안. yaw + = 오른쪽, pitch + = 위
+  yawPitch(){ const f=qRot(this.quat,[0,0,-1]); return { yaw:Math.atan2(f[0],-f[2]), pitch:Math.asin(clamp(f[1],-1,1)) }; },
+  rollDeg(){ const r=qRot(this.quat,[1,0,0]); return -Math.asin(clamp(r[1],-1,1))*RAD; },
+  rawViewQuat(){ if(this.desktop||!this.hasHead) return qFromYP(this.dx*1.15, -this.dy*0.72); return this.quat.slice(); },
   viewYP(){ return qYawPitch(this.rawViewQuat()); },
-  gunRawYP(){ if(this.desktop||!this.hasHead) return {yaw:0,pitch:0}; return qYawPitch(this.quat); }
+  gunRawYP(){ if(this.desktop||!this.hasHead) return {yaw:0,pitch:0}; return this.yawPitch(); }
 };
 
 /* ======================= 사격 게임 — 세계와 로직 ======================= */
@@ -4674,21 +4713,21 @@ const App={
     if(fbar){ fbar.style.display = (this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player') ? 'none' : 'flex'; }
     if(fb){
       if(Sensor.hasHead){
-        const srcTag = Sensor.genericEvents>5 ? 'G' : (Sensor.rrEvents>5 ? 'M' : (Sensor.hasOrient ? 'O' : 'R'));
-        fb.className='ok'; fb.textContent='🟢 v4·'+srcTag;
+        fb.className='ok'; fb.textContent='🟢 v5·'+(Sensor.evType==='deviceorientation'?'O':'?');
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.48'; fbar.style.transform='translateX(-50%) scale(0.82)'; }
       } else if(Sensor.desktop){
-        fb.className=''; fb.textContent='🟠 v4·없음';
+        fb.className=''; fb.textContent='🟠 v5·없음';
         if(fbar){ fbar.style.top='calc(8px + env(safe-area-inset-top))'; fbar.style.bottom='auto'; fbar.style.opacity='1'; fbar.style.transform='translateX(-50%)'; }
-      } else { fb.className=''; fb.textContent='v4 확인중…'; }
+      } else { fb.className=''; fb.textContent='v5 확인중…'; }
     }
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';
-    $id('sens-line').textContent=`보안연결 ${sc} · 기울기센서 ${Sensor.hasOrient?('✅ '+(Sensor.abs?'절대·':'')+Sensor.orientEvents):'—'} · 자이로폴백 ${Sensor.hasGyro?('✅ '+(Sensor.genericEvents||'각속도')):'—'} · 가속도 ${Sensor.hasMotion?('✅ '+Sensor.motionEvents):'—'}`;
+    const _yp=Sensor.yawPitch();
+    $id('sens-line').textContent=`v5 · deviceorientation ${Sensor.hasOrient?('✅ '+Sensor.orientEvents+' · '+Sensor.hz.toFixed(0)+'Hz'):'—'} · 가속도 ${Sensor.hasMotion?('✅ '+Sensor.motionEvents):'—'}`;
     const bn=$id('sens-banner');
     if(Sensor.hasHead){
-      $id('sens-live').textContent=`좌우 기울임 ${Sensor.lean.toFixed(0)}° · 앞숙임 ${Sensor.tiltFwd.toFixed(0)}° · 움직임 ${Sensor.linMag.toFixed(1)} m/s²`;
-      if(bn){ bn.className='ok'; bn.textContent='✅ 고개 추적 센서 연결됨 — 고글에 끼고 돌려 보세요!'; }
+      $id('sens-live').textContent=`이벤트 ${Sensor.evType||'-'} · ${Sensor.hz.toFixed(0)}Hz · orient ${Sensor._orientAngle()}° · yaw ${(_yp.yaw*RAD).toFixed(1)}° pitch ${(_yp.pitch*RAD).toFixed(1)}° · α ${Sensor.alpha.toFixed(1)} β ${Sensor.beta.toFixed(1)} γ ${Sensor.gamma.toFixed(1)} · 움직임 ${Sensor.linMag.toFixed(1)} m/s²`;
+      if(bn){ bn.className='ok'; bn.textContent='✅ v5 고개 추적 연결됨 — 고글에 끼고 돌려 보세요!'; }
     } else if(Sensor.desktop){
       $id('sens-live').textContent='센서 신호 없음 — 터치·마우스로 둘러볼 수 있어요.';
       if(bn){ bn.className='warn'; bn.textContent='⚠️ 피클 앱 안에서 자이로 센서 신호가 안 와요. (손가락으로 드래그해야 움직이는 상태) 가로 회전 버튼으로 고글 화면은 맞출 수 있어요!'; }

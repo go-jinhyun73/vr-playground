@@ -3282,6 +3282,21 @@ function qFromDevice(alpha,beta,gamma,orientDeg){
   q=qMul(q, qAxis(0,0,1,-o));
   return q;
 }
+/* v6: 기기→지구(Z-up) 쿼터니언과 카메라(Y-up) 변환 */
+function gFromEuler(alpha,beta,gamma){
+  return qMul(qAxis(0,0,1,(alpha||0)*DEG), qMul(qAxis(1,0,0,(beta||0)*DEG), qAxis(0,1,0,(gamma||0)*DEG)));
+}
+function camFromG(G, orientDeg){
+  return qMul(qMul(qAxis(1,0,0,-Math.PI/2), G), qAxis(0,0,1,-(orientDeg||0)*DEG));
+}
+function qNorm(q){ const n=Math.hypot(q[0],q[1],q[2],q[3])||1; return [q[0]/n,q[1]/n,q[2]/n,q[3]/n]; }
+/* u→v 최소 회전 쿼터니언 (각도 * k) */
+function qBetween(u,v,k){
+  const d=clamp(u[0]*v[0]+u[1]*v[1]+u[2]*v[2],-1,1);
+  const cx=u[1]*v[2]-u[2]*v[1], cy=u[2]*v[0]-u[0]*v[2], cz=u[0]*v[1]-u[1]*v[0];
+  const sn=Math.hypot(cx,cy,cz); if(sn<1e-6) return [0,0,0,1];
+  return qAxis(cx/sn, cy/sn, cz/sn, Math.atan2(sn,d)*(k===undefined?1:k));
+}
 /* yaw>0 = 오른쪽, pitch>0 = 위. 전방 = (sin y cos p, sin p, -cos y cos p) */
 function qFromYP(yaw,pitch){ return qMul(qAxis(0,1,0,-yaw), qAxis(1,0,0,pitch)); }
 function qYawPitch(q){ const f=qRot(q,[0,0,-1]); return { yaw:Math.atan2(f[0],-f[2]), pitch:Math.asin(clamp(f[1],-1,1)) }; }
@@ -3380,6 +3395,8 @@ const Sensor={
   _inited:false, hasOrient:false, hasGyro:false, hasMotion:false, abs:false, orientEvents:0, motionEvents:0, genericEvents:0, rrEvents:0,
   alpha:0, beta:0, gamma:0, quat:[0,0,0,1], rawQuat:[0,0,0,1],
   qNow:[0,0,0,1], qBase:null,
+  qDev:[0,0,0,1], qDevBase:null,
+  gyroG:[0,0,0,1], gyroBase:[0,0,0,1], gyroMode:false, gyroEv:0, gyroHead:0, alphaTravel:0, _lastAlpha:null, alphaNull:false, _gInit:false,
   evType:'', hz:0, _n:0, _t0:0,
   gravLP:[0,0,9.81], lin:[0,0,0], linMag:0, lastMotionTs:0,
   lean:0, tiltFwd:0, _h:0, _vy:0, _still:0,
@@ -3400,10 +3417,20 @@ const Sensor={
       if(e.alpha==null && e.beta==null && e.gamma==null) return;
       this.hasOrient=true; this.desktop=false; this.orientEvents++;
       this.evType='deviceorientation'; this.abs=!!e.absolute;
-      this.alpha=e.alpha||0; this.beta=e.beta||0; this.gamma=e.gamma||0;
-      // W3C Z-X'-Y'' → Y-up 카메라 쿼터니언 (화면 회전 보정 포함 · 상대 델타에선 상쇄됨)
-      this.qNow=qFromDevice(this.alpha,this.beta,this.gamma,this._orientAngle());
-      if(!this.qBase) this.qBase=this.qNow.slice();
+      if(e.alpha==null){ this.alphaNull=true; } else {
+        this.alpha=e.alpha;
+        if(this._lastAlpha!=null){ let d=Math.abs(e.alpha-this._lastAlpha); if(d>180) d=360-d; this.alphaTravel+=d; }
+        this._lastAlpha=e.alpha;
+      }
+      this.beta=e.beta||0; this.gamma=e.gamma||0;
+      const oo=this._orientAngle();
+      // v6: deviceorientation 경로(qDev)와 자이로 자세(gyroG)를 둘 다 유지
+      if(!this._gInit){ this.gyroG=gFromEuler(this.alpha,this.beta,this.gamma); this._gInit=true; }
+      const gDev=gFromEuler(this.alpha,this.beta,this.gamma);
+      this.qDev=camFromG(gDev, oo);
+      if(!this.qDevBase) this.qDevBase=this.qDev.slice();
+      this.qNow=this.gyroMode ? camFromG(this.gyroG, oo) : this.qDev;
+      if(!this.qBase){ this.qBase=this.qNow.slice(); this.gyroBase=this.gyroG.slice(); }
       // 세계 기준 상대 델타: qRel = qNow ⊗ qBase⁻¹
       const rel=qMul(this.qNow, qInv(this.qBase));
       this.quat=rel; this.rawQuat=rel;
@@ -3415,6 +3442,26 @@ const Sensor={
       this.hasMotion=true; this.motionEvents++;
       const now=performance.now(); let dt=(now-this.lastMotionTs)/1000; this.lastMotionTs=now;
       if(!(dt>0.004 && dt<0.2)) dt=1/60;
+      // v6: 자이로 적분 — W3C 스펙상 rotationRate.alpha=X축, beta=Y축, gamma=Z축 (deg/s)
+      const rr=e.rotationRate;
+      if(rr && (rr.alpha!=null || rr.beta!=null || rr.gamma!=null) && this._gInit){
+        this.gyroEv++;
+        const wx=(rr.alpha||0)*DEG, wy=(rr.beta||0)*DEG, wz=(rr.gamma||0)*DEG;
+        const wm=Math.hypot(wx,wy,wz), ang=wm*dt;
+        if(ang>1e-7){ const s2=Math.sin(ang/2)/wm; this.gyroG=qNorm(qMul(this.gyroG,[wx*s2,wy*s2,wz*s2,Math.cos(ang/2)])); }
+        // 세계 수직축 회전량 기록(좌우가 deviceorientation alpha로 오는지 판정용)
+        if(rr.alpha!=null){ const ww=qRot(this.gyroG,[wx,wy,wz]); this.gyroHead+=Math.abs(ww[2])*dt; }
+        // 기울기만 중력 기준으로 슬로우 보정 (좌우는 자이로 값 유지)
+        if(!this.desktop && this.hasOrient){
+          const gd=gFromEuler(this.alpha,this.beta,this.gamma);
+          const uG=qRot(qInv(this.gyroG),[0,0,1]), uD=qRot(qInv(gd),[0,0,1]);
+          this.gyroG=qNorm(qMul(this.gyroG, qBetween(uG,uD,0.03)));
+        }
+        if(this.gyroMode && this.hasOrient){
+          const oo=this._orientAngle(); this.qNow=camFromG(this.gyroG, oo);
+          const rel=qMul(this.qNow, qInv(this.qBase)); this.quat=rel; this.rawQuat=rel;
+        }
+      }
       const g=e.accelerationIncludingGravity||{x:0,y:0,z:0};
       const gx=g.x||0, gy=g.y||0, gz=g.z||0;
       const k=1-Math.exp(-dt/0.25);
@@ -3477,11 +3524,30 @@ const Sensor={
   // 최근접 기준 자세: qBase = qNow → 지금 보는 방향이 정면(0,0)
   recenter(){
     if(!this.hasOrient){ this.qBase=null; this.quat=[0,0,0,1]; this.rawQuat=[0,0,0,1]; this.baseYaw=0; this.basePitch=0; this.baseSet=true; return; } // 첫 이벤트가 기준이 됨
-    this.qBase=this.qNow.slice(); const rel=qMul(this.qNow,qInv(this.qBase)); this.quat=rel; this.rawQuat=rel; const yp=this.yawPitch(); this.baseYaw=yp.yaw; this.basePitch=yp.pitch; this.baseSet=true; this._posture();
+    // v6: 기준을 잡을 때 자이로 자세도 기울기 기준으로 새로 세운다 (드리프트 초기화)
+    if(this._gInit){ const gd=gFromEuler(this.alpha,this.beta,this.gamma); this.gyroG=gd.slice(); this.gyroBase=gd.slice(); this.qDevBase=this.qDev.slice(); }
+    const oo=this._orientAngle(); this.qNow=this.gyroMode ? camFromG(this.gyroG, oo) : this.qDev;
+    this.qBase=this.qNow.slice(); const rel=qMul(this.qNow,qInv(this.qBase)); this.quat=rel; this.rawQuat=rel; const yp=this.yawPitch?this.yawPitch():{yaw:0,pitch:0}; this.baseYaw=0; this.basePitch=0; this.baseSet=true; this._posture();
   },
   setBase(){
     if(this.desktop||!this.hasHead){ this.dx=0; this.dy=0; this.baseYaw=0; this.basePitch=0; this.baseSet=true; this.qBase=this.qNow.slice(); return; }
     this.recenter();
+  },
+  enterGyro(){
+    if(this.gyroMode) return;
+    const oo=this._orientAngle();
+    const relOld=this.qBase? qMul(this.qNow,qInv(this.qBase)) : [0,0,0,1];
+    this.gyroMode=true; this._gInit=true;
+    this.qNow=camFromG(this.gyroG, oo);
+    // 시점이 튀지 않게: 지금 보던 방향(qRel)은 그대로 두고 기준만 바꾼다
+    this.qBase=qNorm(qMul(qInv(relOld), this.qNow));
+    this.quat=relOld; this.rawQuat=relOld; this._posture();
+  },
+  // v6: 400ms마다 불림 — 좌우(yaw)를 deviceorientation alpha가 못 주면 자이로로 바꾼다
+  checkLive(){
+    if(this.gyroMode || !this.hasOrient || this.desktop) return;
+    if(this.gyroEv<8) return;
+    if(this.alphaNull || (this.gyroHead>0.25 && this.alphaTravel<2)) this.enterGyro();
   },
   rel(){ return this.qBase? qMul(this.qNow,qInv(this.qBase)) : this.qNow; },
   // 라디안. yaw + = 오른쪽, pitch + = 위
@@ -4708,17 +4774,18 @@ const App={
     $id('best-line').textContent=s;
   },
   updateDiag(){
+    if(window.Sensor && Sensor.checkLive) Sensor.checkLive();
     const fb=$id('fb-sens');
     const fbar=$id('vr-float-bar');
     if(fbar){ fbar.style.display = (this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player') ? 'none' : 'flex'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v5·'+(Sensor.evType==='deviceorientation'?'O':'?');
+        fb.className='ok'; fb.textContent='🟢 v6·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.48'; fbar.style.transform='translateX(-50%) scale(0.82)'; }
       } else if(Sensor.desktop){
-        fb.className=''; fb.textContent='🟠 v5·없음';
+        fb.className=''; fb.textContent='🟠 v6·없음';
         if(fbar){ fbar.style.top='calc(8px + env(safe-area-inset-top))'; fbar.style.bottom='auto'; fbar.style.opacity='1'; fbar.style.transform='translateX(-50%)'; }
-      } else { fb.className=''; fb.textContent='v5 확인중…'; }
+      } else { fb.className=''; fb.textContent='v6 확인중…'; }
     }
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';

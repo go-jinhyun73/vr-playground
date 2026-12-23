@@ -3192,11 +3192,13 @@ function qInv(q){ return [-q[0],-q[1],-q[2],q[3]]; }
 function qRot(q,v){ const x=q[0],y=q[1],z=q[2],w=q[3],vx=v[0],vy=v[1],vz=v[2];
   const tx=2*(y*vz-z*vy), ty=2*(z*vx-x*vz), tz=2*(x*vy-y*vx);
   return [ vx+w*tx+(y*tz-z*ty), vy+w*ty+(z*tx-x*tz), vz+w*tz+(x*ty-y*tx) ]; }
-/* 기기 방향(deviceorientation) → 카메라가 기기 뒷면(-z)을 보는 쿼터니언 (Y-up) */
+/* 기기 방향(deviceorientation) → W3C Z-X'-Y'' 올바른 쿼터니언 (Y-up 카메라 -Z 전방) */
 function qFromDevice(alpha,beta,gamma,orientDeg){
   const a=(alpha||0)*DEG, b=(beta||0)*DEG, g=(gamma||0)*DEG, o=(orientDeg||0)*DEG;
-  let q=qMul(qAxis(0,1,0,a), qMul(qAxis(1,0,0,b), qAxis(0,0,1,-g)));
-  q=qMul(q, qAxis(1,0,0,-Math.PI/2));
+  // W3C 표준: R = Rz(alpha) * Rx(beta) * Ry(gamma)
+  let q=qMul(qAxis(0,0,1,a), qMul(qAxis(1,0,0,b), qAxis(0,1,0,g)));
+  // Z-up 지구좌표 -> Y-up 화면좌표 보정 + 기기 화면 회전 보정
+  q=qMul(qAxis(1,0,0,-Math.PI/2), q);
   q=qMul(q, qAxis(0,0,1,-o));
   return q;
 }
@@ -3310,7 +3312,26 @@ const Sensor={
   get hasHead(){ return this.hasOrient || this.hasGyro; },
   init(){
     if(this._inited) return; this._inited=true;
+    // 1순위: Generic Sensor API (RelativeOrientationSensor) — 자력계 노이즈·짐벌락 없는 진짜 자이로 쿼터니언!
+    try{
+      const Cls=window.RelativeOrientationSensor || window.AbsoluteOrientationSensor;
+      if(typeof Cls==='function'){
+        const s=new Cls({frequency:60, referenceFrame:'device'});
+        s.addEventListener('reading', ()=>{
+          if(!s.quaternion) return;
+          this.hasGyro=true; this.desktop=false; this.genericEvents++;
+          let q=[s.quaternion[0], s.quaternion[1], s.quaternion[2], s.quaternion[3]];
+          q=qMul(qAxis(1,0,0,-Math.PI/2), q);
+          q=qMul(q, qAxis(0,0,1,-this._orientAngle()*DEG));
+          this.gyroQuat=q; this.quat=q; this.rawQuat=q; this._posture();
+        });
+        s.addEventListener('error', ()=>{});
+        s.start();
+      }
+    }catch(err){}
+    // 2순위: deviceorientation (RelativeSensor가 안 올 때만 사용 — Z-X'-Y'' 정석 쿼터니언)
     const onO=(e)=>{
+      if(this.genericEvents>5) return; // RelativeOrientationSensor가 살아 있으면 떨림 없는 1순위 유지
       if(e.alpha==null && e.beta==null && e.gamma==null) return;
       if(this.abs && e.type==='deviceorientation') return;
       if(e.type==='deviceorientationabsolute') this.abs=true;
@@ -3321,25 +3342,6 @@ const Sensor={
     };
     window.addEventListener('deviceorientationabsolute', onO);
     window.addEventListener('deviceorientation', onO);
-    // Generic Sensor API 폴백 (일부 안드로이드 WebView)
-    try{
-      const Cls=window.RelativeOrientationSensor || window.AbsoluteOrientationSensor;
-      if(typeof Cls==='function'){
-        const s=new Cls({frequency:60, referenceFrame:'device'});
-        s.addEventListener('reading', ()=>{
-          if(this.hasOrient) return;
-          if(!s.quaternion) return;
-          this.hasGyro=true; this.desktop=false; this.genericEvents++;
-          let q=[s.quaternion[0], s.quaternion[1], s.quaternion[2], s.quaternion[3]];
-          // Z-up -> Y-up 보정
-          q=qMul(qAxis(1,0,0,-Math.PI/2), q);
-          q=qMul(q, qAxis(0,0,1,-this._orientAngle()*DEG));
-          this.gyroQuat=q; this.quat=q; this.rawQuat=q; this._posture();
-        });
-        s.addEventListener('error', ()=>{});
-        s.start();
-      }
-    }catch(err){}
     const onM=(e)=>{
       this.hasMotion=true; this.motionEvents++;
       const now=performance.now(); let dt=(now-this.lastMotionTs)/1000; this.lastMotionTs=now;
@@ -4651,12 +4653,13 @@ const App={
     if(fbar){ fbar.style.display = (this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player') ? 'none' : 'flex'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 센서 OK';
+        const srcTag = Sensor.genericEvents>5 ? 'G' : (Sensor.hasOrient ? 'O' : 'R');
+        fb.className='ok'; fb.textContent='🟢 v2·'+srcTag;
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.48'; fbar.style.transform='translateX(-50%) scale(0.82)'; }
       } else if(Sensor.desktop){
-        fb.className=''; fb.textContent='🟠 센서 안 옴';
+        fb.className=''; fb.textContent='🟠 v2·없음';
         if(fbar){ fbar.style.top='calc(8px + env(safe-area-inset-top))'; fbar.style.bottom='auto'; fbar.style.opacity='1'; fbar.style.transform='translateX(-50%)'; }
-      } else { fb.className=''; fb.textContent='센서 확인중…'; }
+      } else { fb.className=''; fb.textContent='v2 확인중…'; }
     }
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';

@@ -2727,7 +2727,7 @@ const VRX = { install(App){
     const look=this.getLook();
     const gal = VRUI.active && VRUI.meta && VRUI.meta.bg==='gallery';
     if(gal && window.Box3D && Box3D.ok() && Box3D.init()){ Box3D.show(true);
-      const t=performance.now()*0.001; const a=Math.sin(t*0.12)*0.62; const R=3.1;
+      const t=performance.now()*0.001; const a=0.55; const R=3.1; // v39: 배경 카메라 고정(제멋대로 돌지 않게)
       const cam={x:Math.sin(a)*R, y:1.78, z:-1.35+Math.cos(a)*R, yaw:a, pitch:-0.13, fov:54};
       Box3D.gallery(cam);
     } else if(window.Box3D){ Box3D.show(false); }
@@ -4860,14 +4860,14 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v38·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v39·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){
           const yp=Sensor.yawPitch();
           const f=(v)=>v==null?'-':String(Math.round(v));
           dbg.style.font='800 30px/1.3 ui-monospace,monospace'; dbg.style.color='#fff'; dbg.style.background='rgba(0,0,0,.7)'; dbg.style.padding='2px 8px'; dbg.style.borderRadius='8px';
-          dbg.textContent='v38 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha)+'  knock '+Sensor.knockSeq+'  m '+Sensor.linMag.toFixed(1);
+          dbg.textContent='v39 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha)+'  knock '+Sensor.knockSeq+'  m '+Sensor.linMag.toFixed(1);
         }
       } else if(Sensor.desktop){
         fb.className=''; fb.textContent='🟠 v17·없음';

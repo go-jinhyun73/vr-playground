@@ -3444,6 +3444,8 @@ const Sensor={
     const aFresh = this.alphaSeen>0 && this._aBaseA!=null && (performance.now()-this._alphaT)<800;
     if(!aFresh){ const R=qMul(q, qInv(this._absBase)); const rv=qRot(R,[1,0,0]); ry=Math.atan2(rv[2],rv[0]); }
     else { let d=this.alpha-this._aBaseA; while(d>180) d-=360; while(d<-180) d+=360; ry=-d*DEG; }
+    // v31: 가로 회전(force-land)에서는 좌우 부호가 뒤집힌다
+    try{ if(document.body && document.body.classList.contains('force-land')) ry=-ry; }catch(e){}
     const t=performance.now(); const dt=clamp((t-this._absT)/1000,0,0.1); this._absT=t;
     const k=1-Math.exp(-dt/0.05);
     this._sy+=(ry-this._sy)*k; this._sp+=(rp-this._sp)*k;
@@ -4849,7 +4851,7 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v30·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v31·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){

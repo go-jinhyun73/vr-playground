@@ -3406,12 +3406,14 @@ const Sensor={
   desktop:false, dx:0, dy:0,
   baseYaw:0, basePitch:0, baseSet:false,
   _absBase:null, _sy:0, _sp:0, _absT:0,
-  // v12: 월드(Y-up) 자세에서 바로 좌우·위아래를 뽑아 기준 자세와의 차이만 쓴다(기울어진 기준에서 축이 섞이지 않게)
+  // v13: 월드 기준 상대회전에서 좌우는 수직축 성분, 위아래는 전방벡터 높이(폰을 눕혀 들어도 좌우가 살아 있게)
   _updAbs(q){
-    const f=qRot(q,[0,0,-1]); const ay=Math.atan2(f[0],-f[2]), ap=Math.asin(clamp(f[1],-1,1));
-    if(!this._absBase){ this._absBase={yaw:ay,pitch:ap}; this._sy=0; this._sp=0; this._absT=performance.now(); return; }
-    let ry=ay-this._absBase.yaw; ry=Math.atan2(Math.sin(ry),Math.cos(ry));
-    const rp=ap-this._absBase.pitch;
+    if(!this._absBase){ this._absBase=q.slice(); this._sy=0; this._sp=0; this._absT=performance.now(); return; }
+    const R=qMul(q, qInv(this._absBase));
+    const rv=qRot(R,[1,0,0]); const yaw=Math.atan2(rv[2],rv[0]);
+    const el=(v)=>{ const f=qRot(v,[0,0,-1]); return Math.atan2(f[1], Math.hypot(f[0],f[2])); };
+    const rp=el(q)-el(this._absBase);
+    let ry=yaw;
     const t=performance.now(); const dt=clamp((t-this._absT)/1000,0,0.1); this._absT=t;
     const k=1-Math.exp(-dt/0.05);
     this._sy+=(ry-this._sy)*k; this._sp+=(rp-this._sp)*k;
@@ -4799,18 +4801,18 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v12·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v13·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){
           const r=Sensor.lastRR||{}; const yp=Sensor.yawPitch();
           const f=(v)=>v==null?'-':String(Math.round(v));
-          dbg.textContent='v12 o['+f(Sensor.alpha)+' '+f(Sensor.beta)+' '+f(Sensor.gamma)+'] r['+f(r.alpha)+' '+f(r.beta)+' '+f(r.gamma)+'] at '+Math.round(Sensor.alphaTravel)+' mv '+Sensor.motionEvents+' oev '+Sensor.orientEvents+' yaw '+Math.round(yp.yaw*RAD)+' pit '+Math.round(yp.pitch*RAD)+' | L '+Math.round((window.App.getLook().x-(window.VRUI.baseYaw||0))*RAD)+' P '+Math.round((window.App.getLook().y-(window.VRUI.basePitch||0))*RAD)+' cy '+Math.round(window.VRUI.cursor.y)+' m'+(window.VRUI.cursor.usingMouse?1:0)+' d'+(Sensor.desktop?1:0);
+          dbg.textContent='v13 o['+f(Sensor.alpha)+' '+f(Sensor.beta)+' '+f(Sensor.gamma)+'] r['+f(r.alpha)+' '+f(r.beta)+' '+f(r.gamma)+'] at '+Math.round(Sensor.alphaTravel)+' mv '+Sensor.motionEvents+' oev '+Sensor.orientEvents+' yaw '+Math.round(yp.yaw*RAD)+' pit '+Math.round(yp.pitch*RAD)+' | L '+Math.round((window.App.getLook().x-(window.VRUI.baseYaw||0))*RAD)+' P '+Math.round((window.App.getLook().y-(window.VRUI.basePitch||0))*RAD)+' cy '+Math.round(window.VRUI.cursor.y)+' m'+(window.VRUI.cursor.usingMouse?1:0)+' d'+(Sensor.desktop?1:0);
         }
       } else if(Sensor.desktop){
         fb.className=''; fb.textContent='🟠 v10·없음';
         if(fbar){ fbar.style.top='calc(8px + env(safe-area-inset-top))'; fbar.style.bottom='auto'; fbar.style.opacity='1'; fbar.style.transform='translateX(-50%)'; }
-      } else { fb.className=''; fb.textContent='v12 확인중…'; }
+      } else { fb.className=''; fb.textContent='v13 확인중…'; }
     }
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';

@@ -139,6 +139,7 @@ h2{font-size:22px; margin:4px 0 10px;}
 <div id="vr-float-bar">
   <button type="button" id="fb-land">🔄 가로 회전</button>
   <span id="fb-sens">센서 확인중…</span>
+  <span id="fb-dbg" style="flex-basis:100%;font:700 10.5px/1.25 ui-monospace,monospace;color:#cfe;letter-spacing:0;text-align:center;white-space:normal"></span>
 </div>
 <button id="btn-exit" class="hidden" aria-label="그만하기">✕</button>
 
@@ -3445,7 +3446,7 @@ const Sensor={
       // v6: 자이로 적분 — W3C 스펙상 rotationRate.alpha=X축, beta=Y축, gamma=Z축 (deg/s)
       const rr=e.rotationRate;
       if(rr && (rr.alpha!=null || rr.beta!=null || rr.gamma!=null) && this._gInit){
-        this.gyroEv++;
+        this.gyroEv++; this.lastRR={alpha:rr.alpha,beta:rr.beta,gamma:rr.gamma};
         const wx=(rr.alpha||0)*DEG, wy=(rr.beta||0)*DEG, wz=(rr.gamma||0)*DEG;
         const wm=Math.hypot(wx,wy,wz), ang=wm*dt;
         if(ang>1e-7){ const s2=Math.sin(ang/2)/wm; this.gyroG=qNorm(qMul(this.gyroG,[wx*s2,wy*s2,wz*s2,Math.cos(ang/2)])); }
@@ -4780,12 +4781,18 @@ const App={
     if(fbar){ fbar.style.display = (this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player') ? 'none' : 'flex'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v6·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
-        if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.48'; fbar.style.transform='translateX(-50%) scale(0.82)'; }
+        fb.className='ok'; fb.textContent='🟢 v7·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
+        const dbg=$id('fb-dbg');
+        if(dbg){
+          const r=Sensor.lastRR||{}; const yp=Sensor.yawPitch();
+          const f=(v)=>v==null?'-':String(Math.round(v));
+          dbg.textContent='o['+f(Sensor.alpha)+' '+f(Sensor.beta)+' '+f(Sensor.gamma)+'] r['+f(r.alpha)+' '+f(r.beta)+' '+f(r.gamma)+'] oev '+Sensor.orientEvents+' mev '+Sensor.gyroEv+' yaw '+Math.round(yp.yaw*RAD)+' pit '+Math.round(yp.pitch*RAD);
+        }
       } else if(Sensor.desktop){
-        fb.className=''; fb.textContent='🟠 v6·없음';
+        fb.className=''; fb.textContent='🟠 v7·없음';
         if(fbar){ fbar.style.top='calc(8px + env(safe-area-inset-top))'; fbar.style.bottom='auto'; fbar.style.opacity='1'; fbar.style.transform='translateX(-50%)'; }
-      } else { fb.className=''; fb.textContent='v6 확인중…'; }
+      } else { fb.className=''; fb.textContent='v7 확인중…'; }
     }
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';

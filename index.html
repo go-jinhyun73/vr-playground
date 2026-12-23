@@ -4798,11 +4798,11 @@ const App={
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';
     const _yp=Sensor.yawPitch();
-    $id('sens-line').textContent=`v5 · deviceorientation ${Sensor.hasOrient?('✅ '+Sensor.orientEvents+' · '+Sensor.hz.toFixed(0)+'Hz'):'—'} · 가속도 ${Sensor.hasMotion?('✅ '+Sensor.motionEvents):'—'}`;
+    $id('sens-line').textContent=`v7 · deviceorientation ${Sensor.hasOrient?('✅ '+Sensor.orientEvents+' · '+Sensor.hz.toFixed(0)+'Hz'):'—'} · 가속도 ${Sensor.hasMotion?('✅ '+Sensor.motionEvents):'—'}`;
     const bn=$id('sens-banner');
     if(Sensor.hasHead){
       $id('sens-live').textContent=`이벤트 ${Sensor.evType||'-'} · ${Sensor.hz.toFixed(0)}Hz · orient ${Sensor._orientAngle()}° · yaw ${(_yp.yaw*RAD).toFixed(1)}° pitch ${(_yp.pitch*RAD).toFixed(1)}° · α ${Sensor.alpha.toFixed(1)} β ${Sensor.beta.toFixed(1)} γ ${Sensor.gamma.toFixed(1)} · 움직임 ${Sensor.linMag.toFixed(1)} m/s²`;
-      if(bn){ bn.className='ok'; bn.textContent='✅ v5 고개 추적 연결됨 — 고글에 끼고 돌려 보세요!'; }
+      if(bn){ bn.className='ok'; bn.textContent='✅ v7 고개 추적 연결됨 — 고글에 끼고 돌려 보세요!'; }
     } else if(Sensor.desktop){
       $id('sens-live').textContent='센서 신호 없음 — 터치·마우스로 둘러볼 수 있어요.';
       if(bn){ bn.className='warn'; bn.textContent='⚠️ 피클 앱 안에서 자이로 센서 신호가 안 와요. (손가락으로 드래그해야 움직이는 상태) 가로 회전 버튼으로 고글 화면은 맞출 수 있어요!'; }

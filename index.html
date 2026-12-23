@@ -1820,17 +1820,19 @@ const VRUI = {
     const K=this.K(W,H);
     const m=this.pointer; const staleM = (performance.now()-m.movedAt) > 4000;
     this.cursor.usingMouse = (m.movedAt>0 && !staleM) || this.hack.forceMouse;
-    let cx, cy;
+    let cx, cy, ox=lx, oy=ly;
     if(this.cursor.usingMouse){ cx = clamp(m.x, 0, W); cy = clamp(m.y, 0, H); }
-    else { cx = W/2; cy = H/2; }
-    // 커서가 화면 밖으로 나가면 가운데 복귀
-    if(cx<0||cx>W||cy<0||cy>H){ cx=W/2; cy=H/2; this.cursor.usingMouse=false; }
-    this.cursor.x=cx; this.cursor.y=cy; this.cursor.wx=lx + (cx-W/2)/K; this.cursor.wy=ly - (cy-H/2)/K;
+    else {
+      // v4: 배경(메뉴)은 가만히 두고, 고개를 돌린 만큼 커서가 화면을 가르지롱 달린다
+      cx = clamp(W/2 + lx*K, 2, W-2); cy = clamp(H/2 - ly*K, 2, H-2);
+      ox = 0; oy = 0;
+    }
+    this.cursor.x=cx; this.cursor.y=cy; this.cursor.wx=ox + (cx-W/2)/K; this.cursor.wy=oy - (cy-H/2)/K;
     // hover 판정
     let f=null;
     for(const it of this.items){
       if(it.hidden) continue;
-      const ex = it.ux - lx, ey = it.uy - ly;
+      const ex = it.ux - ox, ey = it.uy - oy;
       const sx = W/2 + ex*K, sy = H/2 - ey*K;
       if(cx>=sx-it.hw*K && cx<=sx+it.hw*K && cy>=sy-it.hh*K && cy<=sy+it.hh*K){ f=it; break; }
     }
@@ -1894,6 +1896,8 @@ window.VRUI = VRUI;
 /* ---------------- VRUI 그리기 (좌우분할 지원) ---------------- */
 VRUI.draw = function(ctx, W, H, look, dt){
   ctx.clearRect(0,0,W,H);
+  // v4: 시선 커서 모드에서는 메뉴·배경을 제자리에 고정하고 커서만 움직인다
+  if(!VRUI.cursor.usingMouse) look = {x: VRUI.baseYaw===undefined?VRUI.baseYaw:VRUI.baseYaw, y: VRUI.basePitch};
   const stereo = VRUI.stereo;
   const eyes = stereo?2:1;
   for(let i=0;i<eyes;i++){
@@ -2528,26 +2532,15 @@ const VRX = { install(App){
     let yaw=0, pitch=0;
     if(window.Sensor && Sensor.hasHead){
       let ry=0, rp=0;
-      if(Sensor.genericEvents>5){
-        // 1순위: RelativeOrientationSensor
-        const a=this._gyroAngles();
-        if(!this._baseYP){ this._baseYP={yaw:a.yaw, pitch:a.pitch}; this._rollBase=a.roll; this._sYaw=0; this._sPitch=0; this._sRoll=0; }
-        ry = Math.atan2(Math.sin(a.yaw-this._baseYP.yaw), Math.cos(a.yaw-this._baseYP.yaw));
-        rp = a.pitch - this._baseYP.pitch;
-      } else if(Sensor.rrEvents>5){
-        // 1.5순위: 순수 자이로 rotationRate (덜덜 떨림·짐벌락 완전 없음!)
-        if(!this._rrBase){ this._rrBase={yaw:Sensor.rrYaw||0, pitch:Sensor.rrPitch||0, roll:Sensor.rrRoll||0}; }
-        ry = (Sensor.rrYaw||0) - this._rrBase.yaw;
-        rp = (Sensor.rrPitch||0) - this._rrBase.pitch;
-      } else {
+      {
         const a=this._gyroAngles();
         if(!this._baseYP){ this._baseYP={yaw:a.yaw, pitch:a.pitch}; this._rollBase=a.roll; this._sYaw=0; this._sPitch=0; this._sRoll=0; }
         ry = Math.atan2(Math.sin(a.yaw-this._baseYP.yaw), Math.cos(a.yaw-this._baseYP.yaw));
         rp = a.pitch - this._baseYP.pitch;
       }
       const dy = ry - (this._sYaw||0), dp = rp - (this._sPitch||0);
-      if(Math.abs(dy)>0.0015) this._sYaw = (this._sYaw||0) + dy*0.28;
-      if(Math.abs(dp)>0.0015) this._sPitch = (this._sPitch||0) + dp*0.28;
+      if(Math.abs(dy)>0.0015) this._sYaw = (this._sYaw||0) + dy*0.5;
+      if(Math.abs(dp)>0.0015) this._sPitch = (this._sPitch||0) + dp*0.5;
       yaw = this._sYaw||0; pitch = this._sPitch||0;
     }
     yaw += this.lookDrag.x; pitch += this.lookDrag.y;
@@ -2556,15 +2549,10 @@ const VRX = { install(App){
   App.getHeadRoll = function(){
     if(window.Sensor && Sensor.hasHead){
       let r=0;
-      if(Sensor.genericEvents<=5 && Sensor.rrEvents>5){
-        if(!this._rrBase){ this._rrBase={yaw:Sensor.rrYaw||0, pitch:Sensor.rrPitch||0, roll:Sensor.rrRoll||0}; }
-        r = ((Sensor.rrRoll||0) - this._rrBase.roll)*R2D;
-      } else {
-        const a=this._gyroAngles(); r=a.roll - (this._rollBase===null||this._rollBase===undefined? a.roll: this._rollBase);
-      }
+      { const a=this._gyroAngles(); r=a.roll - (this._rollBase===null||this._rollBase===undefined? a.roll: this._rollBase); }
       while(r>180) r-=360; while(r<-180) r+=360;
       const dr = r - (this._sRoll||0);
-      if(Math.abs(dr)>0.15) this._sRoll = (this._sRoll||0) + dr*0.28;
+      if(Math.abs(dr)>0.15) this._sRoll = (this._sRoll||0) + dr*0.5;
       return this._sRoll||0;
     }
     return 0;
@@ -3377,28 +3365,19 @@ const Sensor={
         const dz=(v)=>Math.abs(v)<0.9?0:v;
         const aR=dz(aD)*DEG, bR=dz(bD)*DEG, gR=dz(gD)*DEG;
         if(aD!==0 || bD!==0 || gD!==0){ this.rrEvents++; this.hasGyro=true; this.desktop=false; this.rrReady=true; }
-        // 가로(VR 고글) 기준: 좌우 회전(yaw)=beta(폰 짧은 축), 상하(pitch)=gamma(폰 긴 축), 기울임(roll)=alpha(화면 수직축)
-        const ang=this._orientAngle();
-        if(ang===90){
-          this.rrYaw += bR*dt; this.rrPitch += gR*dt; this.rrRoll += aR*dt;
-        } else if(ang===-90 || ang===270){
-          this.rrYaw -= bR*dt; this.rrPitch -= gR*dt; this.rrRoll += aR*dt;
-        } else {
-          // 세로 화면
-          this.rrYaw += gR*dt; this.rrPitch += bR*dt; this.rrRoll += aR*dt;
+        // v4: 기기 좌표계 그대로 쿼터니언 적분(rotationRate.alpha=z, beta=x, gamma=y 축)
+        // 화면 회전 각도와 무관하게 물리적으로 옳은 회전이라 좌우·상하 축이 섭이지 않는다.
+        if(Math.abs(aR)+Math.abs(bR)+Math.abs(gR)>0.00005){
+          const dq=qMul(qAxis(0,0,1,aR*dt), qMul(qAxis(1,0,0,bR*dt), qAxis(0,1,0,gR*dt)));
+          const gq=qMul(this.gyroQuat, dq);
+          const L=Math.hypot(gq[0],gq[1],gq[2],gq[3])||1;
+          this.gyroQuat=[gq[0]/L,gq[1]/L,gq[2]/L,gq[3]/L];
         }
-      }
-      // 구형 폴백: generic/rotationRate 모두 없을 때만 gyroQuat
-      if(!this.hasOrient && this.genericEvents===0 && !this.rrReady && e.rotationRate){
-        const rr=e.rotationRate;
-        const rx=(rr.alpha||0)*DEG, ry=(rr.beta||0)*DEG, rz=(rr.gamma||0)*DEG;
-        if(Math.abs(rx)+Math.abs(ry)+Math.abs(rz)>0.0005){
-          this.hasGyro=true; this.desktop=false;
-          const dq=qMul(qAxis(1,0,0,rx*dt), qMul(qAxis(0,1,0,ry*dt), qAxis(0,0,1,rz*dt)));
-          this.gyroQuat=qMul(this.gyroQuat, dq);
-          const L=Math.hypot(this.gyroQuat[0],this.gyroQuat[1],this.gyroQuat[2],this.gyroQuat[3])||1;
-          this.gyroQuat=[this.gyroQuat[0]/L,this.gyroQuat[1]/L,this.gyroQuat[2]/L,this.gyroQuat[3]/L];
-          this.quat=this.gyroQuat; this.rawQuat=this.gyroQuat; this._posture();
+        // RelativeOrientationSensor가 살아 있으면 그쪽(무누적)을 쓰고, 없으면 자이로 쿼터니언을 쓴다
+        if(this.genericEvents<=5){
+          let gs=qMul(qAxis(1,0,0,-Math.PI/2), this.gyroQuat);
+          gs=qMul(gs, qAxis(0,0,1,-this._orientAngle()*DEG));
+          this.quat=gs; this.rawQuat=gs; this._posture();
         }
       }
       const g=e.accelerationIncludingGravity||{x:0,y:0,z:0};
@@ -4696,12 +4675,12 @@ const App={
     if(fb){
       if(Sensor.hasHead){
         const srcTag = Sensor.genericEvents>5 ? 'G' : (Sensor.rrEvents>5 ? 'M' : (Sensor.hasOrient ? 'O' : 'R'));
-        fb.className='ok'; fb.textContent='🟢 v3·'+srcTag;
+        fb.className='ok'; fb.textContent='🟢 v4·'+srcTag;
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.48'; fbar.style.transform='translateX(-50%) scale(0.82)'; }
       } else if(Sensor.desktop){
-        fb.className=''; fb.textContent='🟠 v3·없음';
+        fb.className=''; fb.textContent='🟠 v4·없음';
         if(fbar){ fbar.style.top='calc(8px + env(safe-area-inset-top))'; fbar.style.bottom='auto'; fbar.style.opacity='1'; fbar.style.transform='translateX(-50%)'; }
-      } else { fb.className=''; fb.textContent='v3 확인중…'; }
+      } else { fb.className=''; fb.textContent='v4 확인중…'; }
     }
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';

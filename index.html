@@ -2020,6 +2020,12 @@ VRUI.drawPreviewGuide = function(ctx, W, H, stereo){
 VRUI._drawEye = function(ctx, W, H, look, dt, eye){
   const K=this.K(W,H); const lx=look.x-this.baseYaw, ly=look.y-this.basePitch;
   const F=FONT; const M=this.meta;
+  // v29: 정면(화면 가운데) 표시 — 배경이 검어도 중심을 알 수 있게 십자 눈금
+  { const cx=W/2, cy=H/2, g=Math.max(14,Math.round(H*0.035)), len=Math.max(10,Math.round(H*0.03));
+    ctx.save(); ctx.strokeStyle='rgba(255,255,255,0.38)'; ctx.lineWidth=2; ctx.beginPath();
+    ctx.moveTo(cx-g-len,cy); ctx.lineTo(cx-g,cy); ctx.moveTo(cx+g,cy); ctx.lineTo(cx+g+len,cy);
+    ctx.moveTo(cx,cy-g-len); ctx.lineTo(cx,cy-g); ctx.moveTo(cx,cy+g); ctx.lineTo(cx,cy+g+len); ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,0.30)'; ctx.beginPath(); ctx.arc(cx,cy,2,0,7); ctx.fill(); ctx.restore(); }
   // 살짝 어둡게(가독성)
   if(M.bg==='dim'){ const gg=ctx.createRadialGradient(W/2,H*0.4,10,W/2,H*0.5,H*1.05); gg.addColorStop(0,'#1a2a48'); gg.addColorStop(0.6,'#0b1222'); gg.addColorStop(1,'#05070f'); ctx.fillStyle=gg; ctx.fillRect(0,0,W,H); }
   else if(M.bg==='gallery'){ ctx.fillStyle='rgba(4,6,12,0.32)'; ctx.fillRect(0,0,W,H); }
@@ -4826,7 +4832,7 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v28·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v29·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){

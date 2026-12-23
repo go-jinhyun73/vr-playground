@@ -4802,18 +4802,19 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v16·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v17·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){
-          const r=Sensor.lastRR||{}; const yp=Sensor.yawPitch();
+          const yp=Sensor.yawPitch();
           const f=(v)=>v==null?'-':String(Math.round(v));
-          dbg.textContent='v16 o['+f(Sensor.alpha)+' '+f(Sensor.beta)+' '+f(Sensor.gamma)+'] r['+f(r.alpha)+' '+f(r.beta)+' '+f(r.gamma)+'] at '+Math.round(Sensor.alphaTravel)+' mv '+Sensor.motionEvents+' oev '+Sensor.orientEvents+' yaw '+Math.round(yp.yaw*RAD)+' pit '+Math.round(yp.pitch*RAD)+' | L '+Math.round((window.App.getLook().x-(window.VRUI.baseYaw||0))*RAD)+' P '+Math.round((window.App.getLook().y-(window.VRUI.basePitch||0))*RAD)+' cy '+Math.round(window.VRUI.cursor.y)+' m'+(window.VRUI.cursor.usingMouse?1:0)+' d'+(Sensor.desktop?1:0);
+          dbg.style.font='800 30px/1.3 ui-monospace,monospace'; dbg.style.color='#fff'; dbg.style.background='rgba(0,0,0,.7)'; dbg.style.padding='2px 8px'; dbg.style.borderRadius='8px';
+          dbg.textContent='yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha);
         }
       } else if(Sensor.desktop){
-        fb.className=''; fb.textContent='🟠 v10·없음';
+        fb.className=''; fb.textContent='🟠 v17·없음';
         if(fbar){ fbar.style.top='calc(8px + env(safe-area-inset-top))'; fbar.style.bottom='auto'; fbar.style.opacity='1'; fbar.style.transform='translateX(-50%)'; }
-      } else { fb.className=''; fb.textContent='v16 확인중…'; }
+      } else { fb.className=''; fb.textContent='v17 확인중…'; }
     }
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';

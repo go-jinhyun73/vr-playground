@@ -138,6 +138,7 @@ h2{font-size:22px; margin:4px 0 10px;}
 <canvas id="cv"></canvas>
 <div id="vr-float-bar">
   <button type="button" id="fb-land">🔄 가로 회전</button>
+  <button type="button" id="fb-zoom-out">🔍➖</button><span id="fb-zoom">100%</span><button type="button" id="fb-zoom-in">🔍➕</button>
   <span id="fb-sens">센서 확인중…</span>
   <span id="fb-dbg" style="flex-basis:100%;font:700 10.5px/1.25 ui-monospace,monospace;color:#cfe;letter-spacing:0;text-align:center;white-space:normal"></span>
 </div>
@@ -1830,8 +1831,9 @@ const VRUI = {
   // v5: 강제 가로(force-land) 캔버스 좌표 — 캔버스는 W=innerHeight × H=innerWidth
   _local(e){
     const fl=document.body && document.body.classList.contains('force-land');
-    if(fl) return { x: e.clientY, y: window.innerWidth - e.clientX };
-    return { x: e.clientX, y: e.clientY };
+    let pt = fl ? { x: e.clientY, y: window.innerWidth - e.clientX } : { x: e.clientX, y: e.clientY };
+    const A=window.App; if(A && A.zoom && A.zoom!==1){ pt.x = A.W/2 + (pt.x-A.W/2)/A.zoom; pt.y = A.H/2 + (pt.y-A.H/2)/A.zoom; }
+    return pt;
   },
   _appWH(){ const A=window.App; return { W:(A&&A.W)||window.innerWidth, H:(A&&A.H)||window.innerHeight }; },
   updateCursor(W, H, look, dt){
@@ -4614,7 +4616,7 @@ const App={
     this.cv=$id('cv'); this.ctx=this.cv.getContext('2d'); this.arVideo=$id('arvideo');
     Sensor.init();
     window.addEventListener('resize', ()=>this.resize()); this.resize();
-    try{ this.stereo=sessionStorage.getItem('vr_stereo')==='1'; this.muted=sessionStorage.getItem('vr_mute')==='1'; this.forceLand=sessionStorage.getItem('vr_land')==='1'; }catch(e){ this.forceLand=false; }
+    try{ this.stereo=sessionStorage.getItem('vr_stereo')==='1'; this.muted=sessionStorage.getItem('vr_mute')==='1'; this.forceLand=sessionStorage.getItem('vr_land')==='1'; this.zoom=parseFloat(sessionStorage.getItem('vr_zoom')||'1')||1; }catch(e){ this.forceLand=false; this.zoom=1; }
     Sfx.muted=this.muted;
     $id('opt-stereo').checked=this.stereo; $id('opt-mute').checked=this.muted;
     this.applyForceLand(this.forceLand);
@@ -4624,6 +4626,10 @@ const App={
       if(fbLand){ fbLand.classList.toggle('on', !!this.forceLand); fbLand.textContent=this.forceLand?'🔄 세로로':'🔄 가로 회전'; }
       if(bSt){ bSt.classList.toggle('on', !!this.stereo); bSt.textContent=this.stereo?'👓 좌우 분할 ON':'👓 좌우 분할'; }
     };
+    const zo=$id('fb-zoom-out'), zi=$id('fb-zoom-in');
+    if(zo) zo.addEventListener('click', e=>{ e.stopPropagation(); this.setZoom(this.zoom-0.05); });
+    if(zi) zi.addEventListener('click', e=>{ e.stopPropagation(); this.setZoom(this.zoom+0.05); });
+    this.applyZoom();
     const toggleLand=()=>{
       Sfx.ensure(); this.applyForceLand(!this.forceLand); syncBar();
       try{ if(this.forceLand && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(()=>{}); else if(!this.forceLand && screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); }catch(err){}
@@ -4729,7 +4735,18 @@ const App={
     this.cv.width=Math.round(this.W*dpr); this.cv.height=Math.round(this.H*dpr);
     this.cv.style.width=this.W+'px'; this.cv.style.height=this.H+'px';
     this.ctx.setTransform(dpr,0,0,dpr,0,0); this.dpr=dpr;
+    this.applyZoom();
   },
+  // v30: 화면 축소·확대 — 캔버스를 가운데 기준으로 scale (내부 좌표는 그대로)
+  applyZoom(){
+    const z=clamp(this.zoom||1,0.45,1.2); this.zoom=z;
+    const tr='scale('+z.toFixed(3)+')', org='50% 50%';
+    try{ this.cv.style.transformOrigin=org; this.cv.style.transform=tr; }catch(e){}
+    const g=$id('gl3d'); if(g){ g.style.transformOrigin=org; g.style.transform=tr; }
+    const zl=$id('fb-zoom'); if(zl) zl.textContent=Math.round(z*100)+'%';
+    try{ sessionStorage.setItem('vr_zoom', String(z)); }catch(e){}
+  },
+  setZoom(z){ this.zoom=clamp(z,0.45,1.2); this.applyZoom(); if(Sfx&&Sfx.tick) try{Sfx.tick();}catch(e){} },
   setScreen(name){ document.querySelectorAll('.screen').forEach(el=>el.classList.remove('active')); const el=$id('scr-'+name); if(el) el.classList.add('active'); this.screen=name; },
   hideScreens(){ document.querySelectorAll('.screen').forEach(el=>el.classList.remove('active')); this.screen=null; },
   showExit(v){ $id('btn-exit').classList.toggle('hidden', !v); },
@@ -4832,7 +4849,7 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v29·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v30·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){
@@ -4912,7 +4929,7 @@ const App={
       const q=Sensor.rawViewQuat(); const fwd=qRot(q,[0,0,-1]); this.game.shoot(SHOOT.EYE, fwd); return;
     }
     if(this.mode==='ar' && this.game && this.game.state==='playing'){
-      const r=this.cv.getBoundingClientRect(); this.game.tap(e.clientX-r.left, e.clientY-r.top); return;
+      const r=this.cv.getBoundingClientRect(); this.game.tap((e.clientX-r.left)/this.zoom, (e.clientY-r.top)/this.zoom); return;
     }
     if(this.mode==='goggle' && this.game && this.game.state==='playing' && Sensor.desktop && !this._ggAim){
       const q=Sensor.rawViewQuat(); this.game.shoot(SHOOT.EYE, qRot(q,[0,0,-1])); return;

@@ -3405,6 +3405,17 @@ const Sensor={
   keys:{down:false,left:false,right:false},
   desktop:false, dx:0, dy:0,
   baseYaw:0, basePitch:0, baseSet:false,
+  _absBase:null, _sy:0, _sp:0, _absT:0,
+  // v12: 월드(Y-up) 자세에서 바로 좌우·위아래를 뽑아 기준 자세와의 차이만 쓴다(기울어진 기준에서 축이 섞이지 않게)
+  _updAbs(q){
+    const f=qRot(q,[0,0,-1]); const ay=Math.atan2(f[0],-f[2]), ap=Math.asin(clamp(f[1],-1,1));
+    if(!this._absBase){ this._absBase={yaw:ay,pitch:ap}; this._sy=0; this._sp=0; this._absT=performance.now(); return; }
+    let ry=ay-this._absBase.yaw; ry=Math.atan2(Math.sin(ry),Math.cos(ry));
+    const rp=ap-this._absBase.pitch;
+    const t=performance.now(); const dt=clamp((t-this._absT)/1000,0,0.1); this._absT=t;
+    const k=1-Math.exp(-dt/0.05);
+    this._sy+=(ry-this._sy)*k; this._sp+=(rp-this._sp)*k;
+  },
   _orientAngle(){
     try{ if(document.body && document.body.classList.contains('force-land')) return 90; }catch(e){}
     try{ if(screen.orientation && typeof screen.orientation.angle==='number') return screen.orientation.angle; return window.orientation||0; }catch(err){ return 0; }
@@ -3432,6 +3443,7 @@ const Sensor={
       if(!this.qDevBase) this.qDevBase=this.qDev.slice();
       this.qNow=this.gyroMode ? camFromG(this.gyroG, oo) : this.qDev;
       if(!this.qBase){ this.qBase=this.qNow.slice(); this.gyroBase=this.gyroG.slice(); }
+      this._updAbs(this.qNow);
       // v11: 화면 회전(Rz(-o))은 오른쪽 곱이라 델타에서 안 지워진다 → 기기 자세끼리 직접 비교(지구 Z-up 기준)
       if(!this.gBase){ this.gBase=gDev.slice(); }
       const rel=qMul(qInv(this.gBase), this.gyroMode ? this.gyroG : gDev);
@@ -3461,6 +3473,7 @@ const Sensor={
         }
         if(this.gyroMode && this.hasOrient){
           const oo=this._orientAngle(); this.qNow=camFromG(this.gyroG, oo);
+          this._updAbs(this.qNow);
           const rel=qMul(qInv(this.gBase), this.gyroG); this.quat=rel; this.rawQuat=rel;
         }
       }
@@ -3530,6 +3543,7 @@ const Sensor={
     if(this._gInit){ const gd=gFromEuler(this.alpha,this.beta,this.gamma); this.gyroG=gd.slice(); this.gyroBase=gd.slice(); this.qDevBase=this.qDev.slice(); }
     const oo=this._orientAngle(); this.qNow=this.gyroMode ? camFromG(this.gyroG, oo) : this.qDev;
     this.qBase=this.qNow.slice(); this.gBase=(this.gyroMode ? this.gyroG : gFromEuler(this.alpha,this.beta,this.gamma)).slice();
+    this._absBase=null; this._sy=0; this._sp=0; this._absT=performance.now();
     const rel=qMul(qInv(this.gBase), this.gyroMode ? this.gyroG : gFromEuler(this.alpha,this.beta,this.gamma)); this.quat=rel; this.rawQuat=rel; const yp=this.yawPitch?this.yawPitch():{yaw:0,pitch:0}; this.baseYaw=0; this.basePitch=0; this.baseSet=true; this._posture();
   },
   setBase(){
@@ -3555,7 +3569,7 @@ const Sensor={
   },
   rel(){ return this.gBase? qMul(qInv(this.gBase), this.gyroMode ? this.gyroG : gFromEuler(this.alpha,this.beta,this.gamma)) : this.qNow; },
   // 라디안. yaw + = 오른쪽, pitch + = 위
-  yawPitch(){ const f=qRot(this.quat,[0,0,-1]); return { yaw:Math.atan2(f[0],-f[2]), pitch:Math.asin(clamp(f[1],-1,1)) }; },
+  yawPitch(){ return { yaw:this._sy, pitch:this._sp }; },
   rollDeg(){ const r=qRot(this.quat,[1,0,0]); return -Math.asin(clamp(r[1],-1,1))*RAD; },
   rawViewQuat(){ if(this.desktop||!this.hasHead) return qFromYP(this.dx*1.15, -this.dy*0.72); return this.quat.slice(); },
   viewYP(){ return qYawPitch(this.rawViewQuat()); },
@@ -4785,18 +4799,18 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v11·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v12·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){
           const r=Sensor.lastRR||{}; const yp=Sensor.yawPitch();
           const f=(v)=>v==null?'-':String(Math.round(v));
-          dbg.textContent='v11 o['+f(Sensor.alpha)+' '+f(Sensor.beta)+' '+f(Sensor.gamma)+'] r['+f(r.alpha)+' '+f(r.beta)+' '+f(r.gamma)+'] at '+Math.round(Sensor.alphaTravel)+' mv '+Sensor.motionEvents+' oev '+Sensor.orientEvents+' yaw '+Math.round(yp.yaw*RAD)+' pit '+Math.round(yp.pitch*RAD)+' | L '+Math.round((window.App.getLook().x-(window.VRUI.baseYaw||0))*RAD)+' P '+Math.round((window.App.getLook().y-(window.VRUI.basePitch||0))*RAD)+' cy '+Math.round(window.VRUI.cursor.y)+' m'+(window.VRUI.cursor.usingMouse?1:0)+' d'+(Sensor.desktop?1:0);
+          dbg.textContent='v12 o['+f(Sensor.alpha)+' '+f(Sensor.beta)+' '+f(Sensor.gamma)+'] r['+f(r.alpha)+' '+f(r.beta)+' '+f(r.gamma)+'] at '+Math.round(Sensor.alphaTravel)+' mv '+Sensor.motionEvents+' oev '+Sensor.orientEvents+' yaw '+Math.round(yp.yaw*RAD)+' pit '+Math.round(yp.pitch*RAD)+' | L '+Math.round((window.App.getLook().x-(window.VRUI.baseYaw||0))*RAD)+' P '+Math.round((window.App.getLook().y-(window.VRUI.basePitch||0))*RAD)+' cy '+Math.round(window.VRUI.cursor.y)+' m'+(window.VRUI.cursor.usingMouse?1:0)+' d'+(Sensor.desktop?1:0);
         }
       } else if(Sensor.desktop){
         fb.className=''; fb.textContent='🟠 v10·없음';
         if(fbar){ fbar.style.top='calc(8px + env(safe-area-inset-top))'; fbar.style.bottom='auto'; fbar.style.opacity='1'; fbar.style.transform='translateX(-50%)'; }
-      } else { fb.className=''; fb.textContent='v11 확인중…'; }
+      } else { fb.className=''; fb.textContent='v12 확인중…'; }
     }
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';

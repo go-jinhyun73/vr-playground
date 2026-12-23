@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>센서 테스트</title>
+<style>
+  html,body{margin:0;background:#101216;color:#e9edf2;font-family:ui-monospace,Menlo,Consolas,monospace;}
+  #wrap{padding:10px 12px 24px;}
+  .row{display:flex;justify-content:space-between;align-items:baseline;font-size:22px;margin:3px 0;}
+  .big{font-size:46px;font-weight:800;line-height:1.1;color:#7dff9b;}
+  .val{font-size:28px;font-weight:700;color:#7dff9b;}
+  .sm{font-size:20px;color:#9fb0c2;}
+  #compass{display:block;margin:8px auto;width:220px;height:220px;}
+  button{font-size:22px;padding:10px 18px;margin:6px 4px;border-radius:10px;border:1px solid #34506e;background:#1b2836;color:#e9edf2;}
+  .hint{font-size:19px;color:#ffd76e;line-height:1.4;margin-top:8px;}
+  #msg{font-size:20px;margin-top:6px;color:#9fb0c2;word-break:break-all;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="row"><span>α alpha</span><span class="big" id="a">-</span></div>
+  <div class="row"><span>β beta</span><span class="big" id="b">-</span></div>
+  <div class="row"><span>γ gamma</span><span class="big" id="g">-</span></div>
+  <div class="row"><span class="sm">α 범위 (처음~지금)</span><span class="val" id="ar">-</span></div>
+  <div class="row"><span class="sm">α 누적 이동</span><span class="val" id="at">0</span></div>
+  <div class="row"><span>yaw 좌우</span><span class="big" id="y">0</span></div>
+  <div class="row"><span>pitch 위아래</span><span class="big" id="p">0</span></div>
+  <canvas id="compass" width="440" height="440"></canvas>
+  <div class="row"><span class="sm">orientation 이벤트</span><span class="val" id="n">0</span></div>
+  <div class="row"><span class="sm">abs / motion</span><span class="val" id="m">-</span></div>
+  <div class="row"><span class="sm">screen.angle / window.orient</span><span class="val" id="o">-</span></div>
+  <div class="hint">폰을 세로로 들고 <b>왼쪽 30° → 오른쪽 30°</b> 천천히 돌려 봐. yaw 숫자와 바늘이 같이 움직이면 센서 OK.</div>
+  <button id="base">기준 잡기</button>
+  <button id="reset">α범위 초기화</button>
+  <div id="msg"></div>
+</div>
+<script>
+(function(){
+  var D=Math.PI/180;
+  function qMul(a,b){var ax=a[0],ay=a[1],az=a[2],aw=a[3],bx=b[0],by=b[1],bz=b[2],bw=b[3];
+    return [aw*bx+ax*bw+ay*bz-az*by, aw*by-ax*bz+ay*bw+az*bx, aw*bz+ax*by-ay*bx+az*bw, aw*bw-ax*bx-ay*by-az*bz];}
+  function qInv(q){return [-q[0],-q[1],-q[2],q[3]];}
+  function qRot(q,v){var x=q[0],y=q[1],z=q[2],w=q[3],vx=v[0],vy=v[1],vz=v[2];
+    var tx=2*(y*vz-z*vy),ty=2*(z*vx-x*vz),tz=2*(x*vy-y*vx);
+    return [vx+w*tx+(y*tz-z*ty), vy+w*ty+(z*tx-x*tz), vz+w*tz+(x*ty-y*tx)];}
+  function qAxis(ax,ay,az,r){var s=Math.sin(r/2);return [ax*s,ay*s,az*s,Math.cos(r/2)];}
+  // three.js DeviceOrientationControls 와 같은 식: E(beta,alpha,-gamma,'YXZ') * Rx(-90) * Rz(-orient)
+  function quatFrom(a,b,g,o){
+    var q=qMul(qAxis(0,1,0,a*D), qMul(qAxis(1,0,0,b*D), qAxis(0,0,1,-g*D)));
+    q=qMul(q, qAxis(1,0,0,-Math.PI/2));
+    return qMul(q, qAxis(0,0,1,-o*D));
+  }
+  var el=function(id){return document.getElementById(id);};
+  var S={n:0,absN:0,motN:0,alpha:null,beta:0,gamma:0,isAbs:false,
+         aMin:null,aMax:null,aTravel:0,lastA:null,qBase:null,yaw:0,pitch:0,
+         orient:0,wo:0,evAbs:null,hz:0,_t:0,_c:0};
+  function orientAngle(){
+    try{
+      if(screen.orientation && typeof screen.orientation.angle==='number') return screen.orientation.angle;
+      return (typeof window.orientation==='number')? window.orientation : 0;
+    }catch(e){ return 0; }
+  }
+  function onO(e){
+    if(e.alpha==null && e.beta==null && e.gamma==null) return;
+    S.n++; S.isAbs=!!e.absolute;
+    var a=(e.alpha==null?0:e.alpha), b=(e.beta||0), g=(e.gamma||0);
+    S.alpha=a; S.beta=b; S.gamma=g;
+    if(S.aMin==null){S.aMin=a;S.aMax=a;}
+    if(a<S.aMin) S.aMin=a;
+    if(a>S.aMax) S.aMax=a;
+    if(S.lastA!=null){ var d=Math.abs(a-S.lastA); if(d>180) d=360-d; S.aTravel+=d; }
+    S.lastA=a;
+    var o=orientAngle();
+    var q=quatFrom(a,b,g,o);
+    if(!S.qBase) S.qBase=q.slice();
+    var rel=qMul(qInv(S.qBase), q);
+    var f=qRot(rel,[0,0,-1]);
+    S.yaw=Math.atan2(f[0],-f[2])/D;
+    S.pitch=Math.asin(Math.max(-1,Math.min(1,f[1])))/D;
+    var now=performance.now();
+    if(now-S._t>1000){ S.hz=S._c*1000/Math.max(1,now-S._t); S._c=0; S._t=now; } S._c++;
+  }
+  function onA(e){ S.absN++; S.evAbs=!!e.absolute; }
+  function onM(){ S.motN++; }
+  window.addEventListener('deviceorientation', onO);
+  window.addEventListener('deviceorientationabsolute', onA);
+  window.addEventListener('devicemotion', onM);
+
+  el('base').addEventListener('click', function(){
+    // 지금 자세를 기준(0,0)으로
+    var o=orientAngle();
+    S.qBase=quatFrom(S.alpha||0,S.beta||0,S.gamma||0,o);
+    S.yaw=0; S.pitch=0;
+  });
+  el('reset').addEventListener('click', function(){
+    S.aMin=null; S.aMax=null; S.aTravel=0; S.lastA=null;
+  });
+
+  var ctx=el('compass').getContext('2d');
+  function draw(){
+    var W=440,H=440,cx=W/2,cy=H/2;
+    ctx.clearRect(0,0,W,H);
+    ctx.strokeStyle='#2c3e52'; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.arc(cx,cy,200,0,Math.PI*2); ctx.stroke();
+    ctx.save(); ctx.translate(cx,cy); ctx.rotate(-S.yaw*D);
+    ctx.strokeStyle='#7dff9b'; ctx.lineWidth=10;
+    ctx.beginPath(); ctx.moveTo(0,150); ctx.lineTo(0,-150); ctx.stroke();
+    ctx.fillStyle='#7dff9b';
+    ctx.beginPath(); ctx.moveTo(0,-190); ctx.lineTo(-30,-120); ctx.lineTo(30,-120); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle='#e9edf2'; ctx.font='bold 34px monospace'; ctx.textAlign='center';
+    ctx.fillText('앞', cx, 44);
+  }
+  function upd(){
+    if(S.alpha!=null){
+      el('a').textContent=S.alpha.toFixed(1);
+      el('b').textContent=S.beta.toFixed(1);
+      el('g').textContent=S.gamma.toFixed(1);
+      el('ar').textContent=(S.aMin.toFixed(1))+' ~ '+(S.aMax.toFixed(1));
+      el('at').textContent=S.aTravel.toFixed(0)+'°';
+      el('y').textContent=S.yaw.toFixed(1)+'°';
+      el('p').textContent=S.pitch.toFixed(1)+'°';
+    }
+    el('n').textContent=S.n+' ('+S.hz.toFixed(0)+'Hz)';
+    el('m').textContent=S.absN+' / '+S.motN+(S.absN?(' (abs '+S.evAbs+')'):'');
+    el('o').textContent=orientAngle()+'° / '+(typeof window.orientation==='number'?window.orientation:'-');
+    draw();
+  }
+  setInterval(upd, 80);
+  upd();
+  window.__S=S;
+})();
+</script>
+</body>
+</html>

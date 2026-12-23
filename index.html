@@ -1785,7 +1785,7 @@ const Sfx2 = {
    클릭 = 1.6초 응시(dwell) 또는 화면 탭(포인터 클릭).
    ========================================================================= */
 const VRUI = {
-  active:false, screen:null, opts:{}, t:0, baseYaw:0, basePitch:0,
+  active:false, screen:null, opts:{}, t:0, baseYaw:0, basePitch:0, cursorAlpha:1, _still:false,
   items:[], focusId:null, dwell:0, lastHoverT:0, scroll:0, maxScroll:0,
   cursor:{x:0,y:0,wx:0,wy:0, usingMouse:false, down:false},
   pointer:{x:0,y:0, movedAt:0, downAt:0, downX:0, downY:0, dragging:false, wheel:0},
@@ -1813,7 +1813,7 @@ const VRUI = {
     const lk=window.App && App.getLook ? App.getLook() : {x:0,y:0};
     this.baseYaw = lk.x + (this.opts.anchorYaw||0); this.basePitch = lk.y + (this.opts.anchorPitch||0);
     this.dwell=0; this.focusId=null; this.focus=null; this.scroll=0; this.lastTap={id:null,t:0}; this._movedSinceScreen=false;
-    this.guardUntil=performance.now()+300; this.lastActT=performance.now(); this.filt.ok=false; this._dwellRef=null; this._lastFx=0; this._lastFy=0; this._stillHist=[]; this._stillT=0;
+    this.guardUntil=performance.now()+300; this.lastActT=performance.now(); this.filt.ok=false; this._dwellRef=null; this._lastFx=0; this._lastFy=0; this._stillHist=[]; this._stillT=0; this.cursorAlpha=1; this._still=false;
     this.build();
   },
   hide(){ this.active=false; this.screen=null; this.items=[]; this.meta={title:'',sub:'',lines:[],bg:'none'}; },
@@ -1842,6 +1842,9 @@ const VRUI = {
       let still=false;
       if(h.length>6){ let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const e of h){ if(e[1]<x0)x0=e[1]; if(e[1]>x1)x1=e[1]; if(e[2]<y0)y0=e[2]; if(e[2]>y1)y1=e[2]; } still = (x1-x0)<2.6*D2R && (y1-y0)<2.6*D2R; }
       if(still && !this.focusId && dt>0){ const a=1-Math.exp(-dt/0.28); this.baseYaw += (look.x-this.baseYaw)*a; this.basePitch += (look.y-this.basePitch)*a; }
+      this._still = still;
+      // v20: 가만히 있으면 커서를 서서히 감춘다 · 움직이면 바로 다시 나타난다
+      { const tgt=(still && performance.now()>(this._showUntil||0)) ? 0 : 1; const k=dt>0?1-Math.exp(-dt/(tgt?0.05:0.30)):1; this.cursorAlpha += (tgt-this.cursorAlpha)*k; }
     }
     // v5: 메뉴는 화면 가운데 고정. 고개 편차(look - base)로 커서가 화면을 가로질러 움직인다
     //     커서만 EMA(τ=80ms) + 0.6° 데드존 · 좌우 ±0.50rad, 상하 ±0.30rad 에서 화면 끝
@@ -1869,7 +1872,7 @@ const VRUI = {
     if(fid!==this.focusId){ this.focusId=fid; this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; if(fid) Sfx2.click(); }
     this.focus=f;
     if(fid){
-      if(this.cursor.usingMouse && !this._movedSinceScreen){ this.dwell=0; }
+      if(this._still || this.cursorAlpha<0.5 || (this.cursor.usingMouse && !this._movedSinceScreen)){ this.dwell=0; }
       else {
         // 응시 리셋: 응시 시작 위치에서 2° 이상 흔들리면(또는 빠르게 돌면) 취소하고 250ms 다시 기다림
         if(this._dwellRef && Math.hypot(fx-this._dwellRef.x, fy-this._dwellRef.y) > 2*D2R){ this.dwell=0; this.focusT0=now+250; this._dwellRef={x:fx,y:fy}; }
@@ -1943,6 +1946,7 @@ const VRUI = {
     if(App && mode==='player'){ if(now < this.guardUntil) return; this.toggleContentOverlay(); return; }
     if(App && App.onGamePointerUp && App.onGamePointerUp(e)) return;
     if(this.active){
+      this._showUntil=now+700; this.cursorAlpha=1;
       let it=null;
       if(this.cursor.usingMouse){ const pt=this._local(e); const px=(this.stereo && pt.x>=eyeW)? pt.x-eyeW : pt.x; it=this.hitAt(eyeW, wh.H, px, pt.y); }
       else it=this.hitAt(eyeW, wh.H, this.cursor.x, this.cursor.y);
@@ -2057,9 +2061,9 @@ VRUI._drawEye = function(ctx, W, H, look, dt, eye){
     ctx.fillStyle='#ffe9a0'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(this.msg, W/2, by+fs); ctx.globalAlpha=1; }
   if(M.footer){ ctx.textAlign='center'; ctx.textBaseline='bottom'; ctx.font='800 '+Math.max(10,Math.min(Math.round(H*0.016),Math.round(W*0.022)))+'px '+F; ctx.fillStyle='rgba(190,205,230,0.85)'; ctx.fillText(M.footer, W/2, H-6, W*0.96); }
   // 커서(고글 안 항상 보임)
-  if(this.active || this.cursorOn){
+  if((this.active || this.cursorOn) && this.cursorAlpha>0.03){
     const cx=this.cursor.x, cy=this.cursor.y; const cr=this.focus?14:9;
-    ctx.save(); ctx.strokeStyle=this.focus?'#fff3a0':'#ffffff'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(cx,cy,cr,0,7); ctx.stroke();
+    ctx.save(); ctx.globalAlpha=clamp(this.cursorAlpha,0,1)*clamp(ctx.globalAlpha,0,1); ctx.strokeStyle=this.focus?'#fff3a0':'#ffffff'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(cx,cy,cr,0,7); ctx.stroke();
     ctx.fillStyle=this.focus?'rgba(255,220,110,0.9)':'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(cx,cy,3,0,7); ctx.fill();
     if(this.focus && this.dwell>0){ ctx.strokeStyle='#fff3a0'; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(cx,cy,cr+8,-Math.PI/2,-Math.PI/2+7*clamp(this.dwell,0,1)); ctx.stroke(); }
     ctx.restore();
@@ -4808,19 +4812,19 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v19·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v20·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){
           const yp=Sensor.yawPitch();
           const f=(v)=>v==null?'-':String(Math.round(v));
           dbg.style.font='800 30px/1.3 ui-monospace,monospace'; dbg.style.color='#fff'; dbg.style.background='rgba(0,0,0,.7)'; dbg.style.padding='2px 8px'; dbg.style.borderRadius='8px';
-          dbg.textContent='v19 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha);
+          dbg.textContent='v20 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha);
         }
       } else if(Sensor.desktop){
         fb.className=''; fb.textContent='🟠 v17·없음';
         if(fbar){ fbar.style.top='calc(8px + env(safe-area-inset-top))'; fbar.style.bottom='auto'; fbar.style.opacity='1'; fbar.style.transform='translateX(-50%)'; }
-      } else { fb.className=''; fb.textContent='v19 확인중…'; }
+      } else { fb.className=''; fb.textContent='v20 확인중…'; }
     }
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';

@@ -1843,10 +1843,8 @@ const VRUI = {
       let still=false;
       if(h.length>6){ let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const e of h){ if(e[1]<x0)x0=e[1]; if(e[1]>x1)x1=e[1]; if(e[2]<y0)y0=e[2]; if(e[2]>y1)y1=e[2]; } still = (x1-x0)<2.6*D2R && (y1-y0)<2.6*D2R; }
       this._still = still;
-      // v22: 기준 잡기는 탭으로 메뉴를 열 때만. 자동으로 가운데로 끌어오지 않는다
-      { const dev=Math.hypot(look.x-this.baseYaw, look.y-this.basePitch); if(!this._aimed && dev>10*D2R) this._aimed=true; }
-      // v20: 가만히 있으면 커서를 서서히 감춘다 · 움직이면 바로 다시 나타난다
-      { const tgt=(still && performance.now()>(this._showUntil||0)) ? 0 : 1; const k=dt>0?1-Math.exp(-dt/(tgt?0.05:0.30)):1; this.cursorAlpha += (tgt-this.cursorAlpha)*k; }
+      // v23: 자동 센터링·자동 페이드 없음. 커서는 두드려서 열 때만 보이고 두드려서 닫는다
+      this.cursorAlpha=1;
     }
     // v5: 메뉴는 화면 가운데 고정. 고개 편차(look - base)로 커서가 화면을 가로질러 움직인다
     //     커서만 EMA(τ=80ms) + 0.6° 데드존 · 좌우 ±0.50rad, 상하 ±0.30rad 에서 화면 끝
@@ -1949,15 +1947,21 @@ const VRUI = {
     if(App && App.onGamePointerUp && App.onGamePointerUp(e)) return;
     if(this.active){
       // v21: 화면 두드리기 = 메뉴와 커서 보이기 ↔ 감추기 토글 (항목 위를 치면 선택)
-      if(this.uiHidden){ if(now<this.guardUntil) return; this.uiHidden=false; const lk=(window.App&&App.getLook)?App.getLook():{x:0,y:0}; this.baseYaw=lk.x; this.basePitch=lk.y; this.filt.ok=false; this._stillHist=[]; this._aimed=false; this._showUntil=now+1500; this.cursorAlpha=1; this.guardUntil=now+350; Sfx2.click(); return; }
-      if(!this._aimed){ this.uiHidden=true; this.focusId=null; this.focus=null; Sfx2.back(); return; }
-      this._showUntil=now+700; this.cursorAlpha=1;
-      let it=null;
-      if(this.cursor.usingMouse){ const pt=this._local(e); const px=(this.stereo && pt.x>=eyeW)? pt.x-eyeW : pt.x; it=this.hitAt(eyeW, wh.H, px, pt.y); }
-      else it=this.hitAt(eyeW, wh.H, this.cursor.x, this.cursor.y);
-      this.dwell=0;
-      if(it) this.select(it); else { this.uiHidden=true; this.focusId=null; this.focus=null; Sfx2.back(); }
+      this.toggleHidden(); return;
     }
+  },
+  // v23: 두드림(고글 앞판 충격) = 메뉴·커서 보이기 ↔ 감추기
+  onKnock(){
+    const now=performance.now(); const App=window.App; const mode=App && App.mode;
+    if(now<this.guardUntil) return;
+    if(this.overlayOverContent){ this.closeContentOverlay(); return; }
+    if(mode && ['boxing','saber','shoot','exercise','walk','hit','course','goggle','gun','ar','player'].includes(mode)){ this.toggleContentOverlay(); return; }
+    if(this.active) this.toggleHidden();
+  },
+  toggleHidden(){
+    const now=performance.now();
+    if(this.uiHidden){ this.uiHidden=false; const lk=(window.App&&App.getLook)?App.getLook():{x:0,y:0}; this.baseYaw=lk.x; this.basePitch=lk.y; this.filt.ok=false; this._stillHist=[]; this.cursorAlpha=1; this.guardUntil=now+350; Sfx2.click(); }
+    else { this.uiHidden=true; this.focusId=null; this.focus=null; this.dwell=0; Sfx2.back(); }
   },
   onWheel(e){
     if(!this.active && !(window.App && App.mode==='player')) return;
@@ -3419,6 +3423,7 @@ const Sensor={
   gravLP:[0,0,9.81], lin:[0,0,0], linMag:0, lastMotionTs:0,
   lean:0, tiltFwd:0, _h:0, _vy:0, _still:0,
   swingSeq:0, _lastSwing:0, stepSeq:0, _lastStep:0, _peakArm:false,
+  knockSeq:0, _knockCool:0, _prevMag:0,
   keys:{down:false,left:false,right:false},
   desktop:false, dx:0, dy:0,
   baseYaw:0, basePitch:0, baseSet:false,
@@ -3510,6 +3515,9 @@ const Sensor={
       const aw=qRot(this.quat, this.lin);
       this._vy=clamp(this._vy+clamp(aw[1],-30,30)*dt, -4, 4)*0.985; this._h=clamp(this._h+this._vy*dt, -1.3, 0.9);
       if(this.linMag<0.9){ this._still+=dt; if(this._still>0.45){ this._h=lerp(this._h,0,0.09); this._vy*=0.7; } } else this._still=0;
+      // v23: 고글 앞판을 톡 치면(o) 폰에 전해지는 순간 충격을 두드림으로 읽는다 — 화면 터치 아님
+      if(this.linMag>6.0 && this._prevMag<2.0 && now-this._knockCool>450){ this._knockCool=now; this.knockSeq++; if(window.VRUI&&VRUI.onKnock) VRUI.onKnock(); }
+      this._prevMag=this.linMag;
       if(this.linMag>11 && now-this._lastSwing>380){ this._lastSwing=now; this.swingSeq++; }
       if(this.linMag>3.2){ if(!this._peakArm && now-this._lastStep>360){ this._lastStep=now; this.stepSeq++; this._peakArm=true; } }
       else if(this.linMag<1.2){ this._peakArm=false; }
@@ -4819,19 +4827,19 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v22·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v23·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){
           const yp=Sensor.yawPitch();
           const f=(v)=>v==null?'-':String(Math.round(v));
           dbg.style.font='800 30px/1.3 ui-monospace,monospace'; dbg.style.color='#fff'; dbg.style.background='rgba(0,0,0,.7)'; dbg.style.padding='2px 8px'; dbg.style.borderRadius='8px';
-          dbg.textContent='v22 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha);
+          dbg.textContent='v23 yaw '+Math.round(yp.yaw*RAD)+'  pit '+Math.round(yp.pitch*RAD)+'  a '+f(Sensor.alpha)+'  knock '+Sensor.knockSeq+'  m '+Sensor.linMag.toFixed(1);
         }
       } else if(Sensor.desktop){
         fb.className=''; fb.textContent='🟠 v17·없음';
         if(fbar){ fbar.style.top='calc(8px + env(safe-area-inset-top))'; fbar.style.bottom='auto'; fbar.style.opacity='1'; fbar.style.transform='translateX(-50%)'; }
-      } else { fb.className=''; fb.textContent='v22 확인중…'; }
+      } else { fb.className=''; fb.textContent='v23 확인중…'; }
     }
     if(this.screen!=='home') return;
     const sc=window.isSecureContext?'✅':'❌(HTTPS 필요)';

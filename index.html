@@ -1857,7 +1857,7 @@ const VRUI = {
     this.cursor.usingMouse = (m.movedAt>0 && !staleM) || this.hack.forceMouse;
     let cx, cy;
     if(this.cursor.usingMouse){ cx = clamp(m.x, 0, W); cy = clamp(m.y, 0, H); }
-    else { cx = clamp(W/2 + (ux/0.20)*(W/2), 2, W-2); cy = clamp(H/2 - (uy/0.30)*(H/2), 2, H-2); }
+    else { cx = clamp(W/2 + (ux/0.50)*(W/2), 2, W-2); cy = clamp(H/2 - (uy/0.32)*(H/2), 2, H-2); }
     this.cursor.x=cx; this.cursor.y=cy; this.cursor.wx=ux; this.cursor.wy=uy;
     // hover 판정 — 그리기와 같은 스크린 좌표(가운데 고정)
     const K=this.K(W,H);
@@ -2223,7 +2223,7 @@ function dot(x){ return x; } function sub0(){ return undefined; }
 VRSCREENS.home = function(ui){
   const _wh=vwVH(); const eyeW=_wh[0]/(ui.stereo? 2:1), aspect=eyeW/_wh[1];
   const narrow = aspect < 0.62;
-  ui.meta={ title:'🥽 VR 놀이터', sub: narrow? '모드 골라 시작 · 고개(커서)로 조작' : '모드를 골라 시작 — 폰 하나로 · 돈 안 들어요 · 고개(커서)로 조작', lines:[], bg:'gallery' };
+  ui.meta={ title:'🥽 VR 놀이터', sub: narrow? '모드 골라 시작 · 고개(커서)로 조작' : '모드를 골라 시작 — 폰 하나로 · 돈 안 들어요 · 고개(커서)로 조작', lines:[], bg:'none' };
   const defs=[
     ['box','🥊 권투 VR','🥊 권투',()=>ui.setScreen('box')],
     ['saber','⚔️ 광선검','⚔️ 광선검',()=>ui.setScreen('saber')],
@@ -4824,7 +4824,7 @@ const App={
     if(fbar){ fbar.style.display = (_dbgQ || !(this.mode==='boxing'||this.mode==='saber'||this.mode==='shoot'||this.mode==='player')) ? 'flex' : 'none'; }
     if(fb){
       if(Sensor.hasHead){
-        fb.className='ok'; fb.textContent='🟢 v23·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
+        fb.className='ok'; fb.textContent='🟢 v25·'+(Sensor.gyroMode?'G':(Sensor.evType==='deviceorientation'?'O':'?'));
         if(fbar){ fbar.style.top='auto'; fbar.style.bottom='calc(6px + env(safe-area-inset-bottom))'; fbar.style.opacity='0.8'; fbar.style.transform='translateX(-50%) scale(0.9)'; fbar.style.flexWrap='wrap'; fbar.style.maxWidth='96vw'; }
         const dbg=$id('fb-dbg');
         if(dbg && _dbgQ){

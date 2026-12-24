@@ -310,6 +310,11 @@ function fmtDate(ms) {
   const d = new Date(ms), p = (n) => (n < 10 ? '0' : '') + n;
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
+function normQ(v) {
+  let t = String(v || '').toLowerCase().trim();
+  t = t.replace(/년/g, '-').replace(/월/g, '-').replace(/일/g, '-');
+  return t.replace(/[^0-9a-z가-힣]/g, '');
+}
 function fmtTime(s) {
   if (!isFinite(s) || s < 0) s = 0;
   s = Math.floor(s);
@@ -386,13 +391,13 @@ function computeView() {
   let arr = S.items.slice();
   if (S.filter === 'image') arr = arr.filter((it) => it.kind === 'image');
   else if (S.filter === 'video') arr = arr.filter((it) => it.kind === 'video');
-  const q = String(S.q || '').trim().toLowerCase().replace(/\s+/g, '');
-  if (q) {
+  const qn = normQ(S.q);
+  if (qn) {
     arr = arr.filter((it) => {
-      const nm = String(it.name || '').toLowerCase().replace(/\s+/g, '');
+      const nm = normQ(it.name || '');
       const dt = fmtDate(it.mtime).toLowerCase();
-      const compact = dt.replace(/[-: ]/g, '');
-      return nm.indexOf(q) >= 0 || dt.indexOf(q) >= 0 || compact.indexOf(q) >= 0;
+      const dtn = normQ(dt);
+      return nm.indexOf(qn) >= 0 || dt.indexOf(String(S.q || '').trim().toLowerCase()) >= 0 || dtn.indexOf(qn) >= 0;
     });
   }
   if (S.sort === 'newest') {

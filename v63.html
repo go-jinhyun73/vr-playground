@@ -17054,10 +17054,10 @@ Net.p2p = {
     return decodeURIComponent(escape(bin));
   },
   _cleanSdp(sdp){
-    // 같은 와이파이 직결이 목표 → udp 후보만(relay·tcp 제거) 남겨 QR을 작게
+    // 같은 와이파이 직결이 목표 → udp 후보만(relay·tcp 제거) 남겨 QR을 작게. 빈 줄은 넣지 않음(Chrome SDP 파서가 거부)
     return sdp.split(/\r?\n/).filter(ln=>{
-      if(!ln.startsWith('a=candidate:')) return true;
-      if(/ typ relay| tcptype /.test(ln)) return false;
+      if(!ln.length) return false;
+      if(ln.startsWith('a=candidate:') && / typ relay| tcptype /.test(ln)) return false;
       return true;
     }).join('\r\n')+'\r\n';
   },

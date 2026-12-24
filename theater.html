@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<title>내 폰 브이알 극장</title>
+<style>
+:root{
+  --bg:#05070d; --panel:#0d1322; --panel2:#121a2e; --line:#1f2b47;
+  --fg:#eef3fb; --sub:#93a4c4; --gold:#ffd93d; --gold2:#ffe066; --cy:#7df9ff; --bad:#ff6a5a;
+  --rad:16px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);}
+body{font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%;}
+body.no-scroll{overflow:hidden;}
+button,label,input{font-family:inherit;}
+[hidden]{display:none !important;}
+button{cursor:pointer;}
+
+/* ---------- 목록 화면 ---------- */
+#landing{max-width:920px;margin:0 auto;padding:18px 14px 44px;}
+.hero h1{margin:0 0 6px;font-size:24px;letter-spacing:-.5px;}
+.hero .sub{margin:0 0 10px;color:var(--sub);font-size:14px;}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;}
+.tag{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:#101a30;color:#b8c7e4;border:1px solid var(--line);}
+.tag.gold{color:#1a1400;background:var(--gold);border-color:var(--gold);}
+.pick{background:var(--panel);border:1px solid var(--line);border-radius:var(--rad);padding:12px;}
+.pickrow{display:flex;gap:10px;flex-wrap:wrap;}
+.bigbtn{flex:1 1 180px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:62px;padding:10px 14px;border-radius:14px;background:var(--gold);color:#191400;font-weight:800;font-size:16px;user-select:none;text-align:center;border:none;touch-action:manipulation;}
+.bigbtn.alt{background:var(--panel2);color:var(--fg);border:1px solid #2c3f6b;}
+.bigbtn:active{transform:scale(.985);}
+.bigbtn .ic{font-size:20px;}
+.note{margin:9px 2px 0;color:#7f90b0;font-size:12px;line-height:1.45;}
+.stat{margin:6px 2px 0;color:var(--gold);font-size:13px;font-weight:700;min-height:19px;}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%);pointer-events:none;}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin:12px 0 10px;}
+.seg{display:flex;gap:6px;flex-wrap:wrap;}
+.chip{padding:8px 12px;min-height:42px;border-radius:999px;border:1px solid var(--line);background:#0f1628;color:#cdd8ee;font-size:13px;font-weight:700;touch-action:manipulation;}
+.chip.on{background:var(--gold);color:#1a1400;border-color:var(--gold);}
+.chip.danger{color:#ff9d92;border-color:#4a2a2a;}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;}
+.card{display:flex;flex-direction:column;padding:0;border:1px solid var(--line);border-radius:14px;background:#0d1425;color:inherit;overflow:hidden;text-align:left;touch-action:manipulation;}
+.card:active{transform:scale(.98);}
+.card .thumb{position:relative;width:100%;aspect-ratio:4/3;background:#080d18;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+.card .thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.card .ph{font-size:30px;opacity:.65;}
+.card .badge{position:absolute;right:6px;bottom:6px;padding:2px 7px;border-radius:8px;background:rgba(0,0,0,.76);color:var(--gold);font-size:12px;font-weight:800;}
+.card .nm{padding:7px 9px 9px;font-size:12.5px;line-height:1.3;color:#c9d5ec;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all;}
+.more{display:block;width:100%;margin:10px 0 0;min-height:48px;border-radius:12px;border:1px solid var(--line);background:#0f1628;color:#cdd8ee;font-weight:700;font-size:14px;}
+.empty{text-align:center;padding:26px 10px 10px;color:var(--sub);font-size:14px;}
+.empty .emojis{font-size:38px;margin-bottom:6px;opacity:.8;}
+.help{margin-top:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:0 12px;}
+.help summary{cursor:pointer;padding:12px 0;font-weight:800;color:#dbe5f7;}
+.help ol{margin:0 0 12px;padding-left:20px;color:#b6c4de;font-size:13.5px;}
+.help li{margin:5px 0;}
+.help b{color:var(--gold2);}
+
+/* ---------- 극장 화면 ---------- */
+#viewer{position:fixed;inset:0;background:#000;z-index:50;overflow:hidden;user-select:none;-webkit-user-select:none;isolation:isolate;}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;background:#000;}
+#topbar{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:8px 12px;background:linear-gradient(to bottom,rgba(0,0,0,.72),rgba(0,0,0,0));pointer-events:none;font-size:13px;transition:opacity .15s ease;}
+#topbar .pill{padding:3px 9px;border-radius:999px;background:rgba(16,24,42,.85);border:1px solid rgba(255,255,255,.14);font-weight:800;white-space:nowrap;}
+#topbar .pill.gold{background:var(--gold);color:#1a1400;border-color:var(--gold);}
+#topbar .vname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e8eefb;font-weight:700;text-shadow:0 1px 3px #000;}
+#bottom{position:absolute;left:0;right:0;bottom:0;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,rgba(0,0,0,.9) 55%,rgba(0,0,0,0));display:flex;flex-direction:column;gap:6px;transition:opacity .15s ease;}
+#viewer.ctl-off #topbar,#viewer.ctl-off #bottom{opacity:0;pointer-events:none;}
+#progrow{display:flex;align-items:center;gap:8px;}
+#prog{flex:1;min-width:60px;height:30px;accent-color:var(--gold);margin:0;}
+.time{font-size:12.5px;font-weight:800;color:#e8eefb;min-width:38px;text-align:center;font-variant-numeric:tabular-nums;}
+.tbtn{min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;font-size:13px;font-weight:700;white-space:nowrap;touch-action:manipulation;}
+.tbtn.on{background:rgba(255,217,61,.22);border-color:var(--gold);color:var(--gold2);}
+#mainrow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;}
+.bbtn{min-height:52px;padding:6px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.13);color:#fff;font-size:14px;font-weight:800;white-space:nowrap;touch-action:manipulation;}
+.bbtn:active{background:rgba(255,255,255,.28);}
+.bbtn.primary{background:var(--gold);color:#1a1400;border-color:var(--gold);}
+.bbtn.on{background:rgba(255,217,61,.22);border-color:var(--gold);color:var(--gold2);}
+#rot{position:absolute;left:50%;top:132px;transform:translateX(-50%);padding:6px 14px;border-radius:999px;background:rgba(255,217,61,.95);color:#1a1400;font-weight:800;font-size:13px;pointer-events:none;}
+#dtoast{position:absolute;left:50%;top:46px;transform:translateX(-50%);max-width:88%;padding:8px 14px;border-radius:12px;background:rgba(8,12,22,.92);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:13px;font-weight:700;text-align:center;pointer-events:none;}
+#errBox{position:absolute;left:50%;top:33%;transform:translate(-50%,-50%);z-index:6;width:min(460px,90vw);padding:13px 16px;border-radius:16px;background:rgba(10,14,26,.97);border:1px solid var(--gold);box-shadow:0 8px 40px rgba(0,0,0,.6);text-align:center;}
+#errBox p{margin:0 0 10px;white-space:pre-line;font-size:13.5px;line-height:1.5;color:#f2f6ff;}
+.errbtns{display:flex;gap:8px;justify-content:center;}
+.sbtn{min-height:46px;padding:8px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.12);color:#fff;font-weight:800;font-size:14px;}
+.sbtn.gold{background:var(--gold);color:#1a1400;border-color:var(--gold);}
+
+/* ---------- 화면 조절 창 ---------- */
+#adjWrap{position:absolute;inset:0;z-index:5;}
+#adjBack{position:absolute;inset:0;background:rgba(0,0,0,.55);}
+#adj{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92vw);max-height:88%;overflow:auto;padding:14px 16px;border-radius:18px;background:#0e1628;border:1px solid var(--line);box-shadow:0 12px 50px rgba(0,0,0,.7);}
+#adj h3{margin:0 0 8px;font-size:16px;}
+.adjrow{display:flex;align-items:center;gap:10px;margin:6px 0;}
+.adjrow label{width:64px;font-weight:800;font-size:13.5px;color:#dbe5f7;}
+.adjrow input[type=range]{flex:1;height:34px;accent-color:var(--gold);margin:0;}
+.adjrow output{width:52px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums;color:var(--gold2);font-size:14px;}
+.adjfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;}
+.adjnote{margin:10px 0 0;color:#8596b8;font-size:12px;line-height:1.5;}
+
+/* 숨은 <video>: 화면에는 안 보이지만 DOM에 두어 소리와 디코딩이 살아 있게 */
+#v{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:1;}
+</style>
+</head>
+<body>
+
+<div id="landing">
+  <header class="hero">
+    <h1>🎬 내 폰 브이알 극장</h1>
+    <p class="sub">폰에 있는 사진과 영상을 고글 안에서 크게 봐요. 고정 화면(자이로 끔)이라 고개를 안 돌려도 되고, 떨림이 없어요.</p>
+    <div class="tags">
+      <span class="tag gold">고정 극장 · 자이로 끔</span>
+      <span class="tag">왼쪽·오른쪽 양눈 화면</span>
+      <span class="tag">옆면 톡톡 두 번 = 재생/일시정지 · 다음</span>
+    </div>
+  </header>
+
+  <section class="pick">
+    <div class="pickrow">
+      <label class="bigbtn" for="inMulti"><span class="ic">📁</span><span>사진·영상 여러 개 선택</span></label>
+      <label class="bigbtn alt" for="inDir"><span class="ic">🗂</span><span>폴더째 열기</span></label>
+    </div>
+    <input id="inMulti" class="vh" type="file" accept="image/*,video/*" multiple>
+    <input id="inDir" class="vh" type="file" accept="image/*,video/*" multiple webkitdirectory directory>
+    <p class="note">보안상 폴더나 파일은 한 번만 골라 주면 돼요. 기기에 따라 폴더 선택이 안 뜨면 '여러 개 선택'을 써 주세요.</p>
+    <p id="stat" class="stat" aria-live="polite"></p>
+  </section>
+
+  <section id="toolbar" class="toolbar" hidden>
+    <div class="seg" role="group" aria-label="종류 고르기">
+      <button type="button" class="chip" id="fAll" data-f="all">전체</button>
+      <button type="button" class="chip" id="fImg" data-f="image">사진</button>
+      <button type="button" class="chip" id="fVid" data-f="video">영상</button>
+    </div>
+    <div class="seg">
+      <button type="button" class="chip" id="sortBtn">정렬: 최신순</button>
+      <button type="button" class="chip danger" id="clearBtn">목록 비우기</button>
+    </div>
+  </section>
+
+  <section id="grid" class="grid" aria-label="담은 사진·영상 목록"></section>
+  <button type="button" id="moreBtn" class="more" hidden>더 보기</button>
+
+  <div id="empty" class="empty">
+    <div class="emojis">🖼️ 🎬</div>
+    <p id="emptyMsg">아직 담은 사진·영상이 없어요.<br>위에서 버튼을 눌러 폰에 있는 사진·영상을 골라 주세요.</p>
+  </div>
+
+  <details class="help">
+    <summary>고글에 끼워서 보는 방법</summary>
+    <ol>
+      <li>사진·영상을 고른 뒤 보고 싶은 항목을 누르면 바로 극장 화면이 열려요.</li>
+      <li>폰을 가로로 돌려 고글에 끼워요. (전체화면·가로 고정은 자동으로 시도해요)</li>
+      <li>화면을 한 번 톡 누르면 아래 버튼이 숨거나 다시 나타나요.</li>
+      <li>화면을 왼쪽으로 밀면 다음, 오른쪽으로 밀면 이전이에요.</li>
+      <li><b>고글 옆면을 톡톡 두 번 두드리면</b> 영상은 재생/일시정지, 사진은 다음 사진으로 넘어가요. (자이로 없이 가속도 센서만 사용 · 버튼으로 끌 수 있어요)</li>
+      <li>노란 선이 화면 가운데예요. 치우쳐 보이면 <b>⚙ 조절</b>에서 '중심선'을 움직여 맞춰요.</li>
+    </ol>
+  </details>
+</div>
+
+<div id="viewer" hidden>
+  <canvas id="cv" aria-label="브이알 극장 화면"></canvas>
+  <div id="topbar">
+    <span id="counter" class="pill">1 / 1</span>
+    <span id="vname" class="vname"></span>
+    <span id="vmodeBadge" class="pill gold">고정 극장 · 자이로 끔</span>
+  </div>
+  <div id="rot" hidden>📱 폰을 가로로 돌려 주세요</div>
+  <div id="dtoast" role="status" aria-live="polite" hidden></div>
+  <div id="errBox" hidden>
+    <p id="errText"></p>
+    <div class="errbtns">
+      <button type="button" id="errNext" class="sbtn gold">다음으로 ▶</button>
+      <button type="button" id="errClose" class="sbtn">닫기</button>
+    </div>
+  </div>
+  <div id="bottom">
+    <div id="progrow" hidden>
+      <span id="tcur" class="time">0:00</span>
+      <input id="prog" type="range" min="0" max="1000" step="1" value="0" aria-label="재생 위치">
+      <span id="tdur" class="time">0:00</span>
+      <button type="button" id="muteBtn" class="tbtn">🔊 소리 켬</button>
+      <button type="button" id="loopBtn" class="tbtn">🔁 반복 끔</button>
+    </div>
+    <div id="mainrow">
+      <button type="button" id="prevBtn" class="bbtn">◀ 이전</button>
+      <button type="button" id="playBtn" class="bbtn primary">⏸ 일시정지</button>
+      <button type="button" id="nextBtn" class="bbtn">다음 ▶</button>
+      <button type="button" id="slideBtn" class="bbtn">▶ 슬라이드</button>
+      <button type="button" id="modeBtn" class="bbtn">보기: 일반(극장)</button>
+      <button type="button" id="knockBtn" class="bbtn">옆면 두드림 끔</button>
+      <button type="button" id="adjBtn" class="bbtn">⚙ 조절</button>
+      <button type="button" id="fsBtn" class="bbtn">⛶ 전체화면</button>
+      <button type="button" id="listBtn" class="bbtn">☰ 목록으로</button>
+    </div>
+  </div>
+  <div id="adjWrap" hidden>
+    <div id="adjBack"></div>
+    <div id="adj" role="dialog" aria-label="화면 조절">
+      <h3>화면 조절</h3>
+      <div class="adjrow">
+        <label for="sSize">화면 크기</label>
+        <input id="sSize" type="range" min="60" max="100" step="1" value="100">
+        <output id="oSize">100%</output>
+      </div>
+      <div class="adjrow">
+        <label for="sIpd">눈 간격</label>
+        <input id="sIpd" type="range" min="-40" max="40" step="1" value="0">
+        <output id="oIpd">0</output>
+      </div>
+      <div class="adjrow">
+        <label for="sCen">중심선</label>
+        <input id="sCen" type="range" min="-30" max="30" step="1" value="0">
+        <output id="oCen">0</output>
+      </div>
+      <div class="adjfoot">
+        <button type="button" id="resetBtn" class="sbtn gold">기본값</button>
+        <button type="button" id="adjClose" class="sbtn">닫기</button>
+      </div>
+      <p class="adjnote">값은 이 폰에 기억돼요. '눈 간격 +'는 두 눈 화면이 바깥으로 벌어지고, '중심선 +'는 노란 선이 오른쪽으로 움직여요. 옆면 두드림은 가속도 센서만 써요(자이로 안 씀).</p>
+    </div>
+  </div>
+</div>
+
+<video id="v" playsinline webkit-playsinline preload="auto" tabindex="-1" aria-hidden="true"></video>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   내 폰 브이알 극장 — 단독 HTML (외부 연결·라이브러리 없음)
+   · 고정 극장(자이로 끔): 좌우 분할 미러 화면, 노란 중앙선 + 위·아래 흰 삼각형
+   · 사진·영상: 이 폰에서 고른 파일만 사용 (어디로도 보내지 않음)
+   · 고글 옆면 두 번 두드림: 가속도 센서(devicemotion)만 사용
+   ============================================================ */
+
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// 콘솔 오류 안전망 (화면에는 안 보임)
+window.__vrTheaterErrors = [];
+window.addEventListener('error', (e) => { try { window.__vrTheaterErrors.push(String((e && e.message) || (e && e.error) || 'error')); } catch (_) {} });
+window.addEventListener('unhandledrejection', (e) => { try { window.__vrTheaterErrors.push(String((e.reason && e.reason.message) || e.reason || 'rejection')); } catch (_) {} });
+
+/* ---------- 설정 (localStorage) ---------- */
+const SET_KEY = 'vrtheater_settings_v1';
+const SET_DEF = { size: 100, ipd: 0, center: 0, mode: 'theater', knock: true };
+const SET = Object.assign({}, SET_DEF);
+try {
+  const raw = localStorage.getItem(SET_KEY);
+  if (raw) {
+    const o = JSON.parse(raw);
+    if (o && typeof o === 'object') {
+      if (typeof o.size === 'number') SET.size = clamp(Math.round(o.size), 60, 100);
+      if (typeof o.ipd === 'number') SET.ipd = clamp(Math.round(o.ipd), -40, 40);
+      if (typeof o.center === 'number') SET.center = clamp(Math.round(o.center), -30, 30);
+      if (o.mode === 'theater' || o.mode === 'sbs') SET.mode = o.mode;
+      if (typeof o.knock === 'boolean') SET.knock = o.knock;
+    }
+  }
+} catch (e) {}
+function saveSet() { try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch (e) {} }
+
+/* ---------- 상태 ---------- */
+const S = {
+  items: [],
+  view: [],
+  filter: 'all',
+  sort: 'newest',
+  pos: -1,
+  viewer: false,
+  controlsOn: true,
+  slideshow: false,
+  loop: false,
+  muted: false,
+  knockOn: SET.knock,
+  toast: null,        // 양쪽 눈 안 토스트 { text, until }
+  histPushed: false,
+};
+const DEDUP = new Map();
+const itemById = new Map();
+let idSeq = 0;
+let DPR = 1;
+let cur = null;       // 지금 보고 있는 항목
+let curImg = null;    // 지금 사진 이미지 객체
+let loadTimer = 0;
+let slideTimer = 0;
+let toastTimer = 0;
+let hideHintShown = false;
+
+/* ---------- DOM ---------- */
+const cv = $('cv');
+const ctx = cv.getContext('2d', { alpha: false });
+const video = $('v');
+const viewerEl = $('viewer');
+const gridEl = $('grid'), emptyEl = $('empty'), emptyMsg = $('emptyMsg'), moreBtn = $('moreBtn'), toolbarEl = $('toolbar'), statEl = $('stat');
+
+window.__vrt = { get state() { return S; }, video: video, get kn() { return KN; } };
+
+/* ---------- 시간 표시 ---------- */
+function fmtTime(s) {
+  if (!isFinite(s) || s < 0) s = 0;
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+  const p = (n) => (n < 10 ? '0' : '') + n;
+  return h > 0 ? (h + ':' + p(m) + ':' + p(ss)) : (m + ':' + p(ss));
+}
+
+/* ============================================================
+   1. 파일 담기 · 목록
+   ============================================================ */
+const IMG_EXT = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i;
+const VID_EXT = /\.(mp4|m4v|mov|webm|mkv|3gp|3g2|avi|ts|mts|m2ts|flv|wmv|mpg|mpeg)$/i;
+function kindOf(f) {
+  const t = String(f.type || '').toLowerCase();
+  if (t.indexOf('video/') === 0) return 'video';
+  if (t.indexOf('image/') === 0) return 'image';
+  if (VID_EXT.test(f.name)) return 'video';
+  if (IMG_EXT.test(f.name)) return 'image';
+  return null;
+}
+
+function addFiles(fileList) {
+  const files = Array.from(fileList || []);
+  let added = 0, dup = 0, skip = 0;
+  for (const f of files) {
+    if (!f) continue;
+    const kind = kindOf(f);
+    if (!kind) { skip++; continue; }
+    const key = f.name + '|' + f.size + '|' + (f.lastModified || 0);
+    if (DEDUP.has(key)) { dup++; continue; }
+    const it = {
+      id: 'it' + (++idSeq),
+      name: f.name,
+      kind: kind,
+      size: f.size,
+      mtime: f.lastModified || 0,
+      url: URL.createObjectURL(f),
+      dur: null, w: 0, h: 0,
+      thumb: null, thumbTried: false, thumbErr: false,
+    };
+    DEDUP.set(key, it);
+    S.items.push(it);
+    itemById.set(it.id, it);
+    added++;
+  }
+  let msg = '';
+  if (added) {
+    let nImg = 0; for (const it of S.items) if (it.kind === 'image') nImg++;
+    const nVid = S.items.length - nImg;
+    msg = added + '개 담았어요 — 사진 ' + nImg + '개 · 영상 ' + nVid + '개';
+    if (dup) msg += ' (이미 담긴 ' + dup + '개는 건너뜀)';
+    if (skip) msg += ' (사진·영상이 아닌 ' + skip + '개는 건너뜀)';
+  } else if (dup) {
+    msg = '이미 담겨 있어요 (' + dup + '개 모두 그대로)';
+  } else if (skip) {
+    msg = '사진·영상이 아니어서 담을 게 없어요 (' + skip + '개 건너뜀)';
+  } else {
+    msg = '고른 파일이 없어요';
+  }
+  statEl.textContent = msg;
+  if (added) rebuildGrid(true);
+}
+
+function clearAll() {
+  for (const it of S.items) { try { URL.revokeObjectURL(it.url); } catch (e) {} }
+  S.items = []; DEDUP.clear(); itemById.clear();
+  if (thumbIO) thumbIO.disconnect();
+  statEl.textContent = '';
+  rebuildGrid(true);
+}
+
+function computeView() {
+  let arr = S.items.slice();
+  if (S.filter === 'image') arr = arr.filter((it) => it.kind === 'image');
+  else if (S.filter === 'video') arr = arr.filter((it) => it.kind === 'video');
+  if (S.sort === 'newest') {
+    arr.sort((a, b) => (b.mtime - a.mtime) || a.name.localeCompare(b.name, 'ko', { numeric: true }));
+  } else {
+    arr.sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }) || (b.mtime - a.mtime));
+  }
+  S.view = arr;
+  return arr;
+}
+
+const PAGE = 120;
+let renderedCount = 0;
+
+function rebuildGrid(resetPage) {
+  computeView();
+  if (resetPage !== false) renderedCount = 0;
+  if (thumbIO) thumbIO.disconnect();
+  gridEl.innerHTML = '';
+  const has = S.items.length > 0;
+  toolbarEl.hidden = !has;
+  if (!has) {
+    emptyEl.hidden = false;
+    emptyMsg.innerHTML = '아직 담은 사진·영상이 없어요.<br>위에서 버튼을 눌러 폰에 있는 사진·영상을 골라 주세요.';
+    moreBtn.hidden = true;
+  } else if (S.view.length === 0) {
+    emptyEl.hidden = false;
+    emptyMsg.innerHTML = '이 종류에는 담긴 게 없어요.<br>다른 종류를 골라 보거나 파일을 더 담아 주세요.';
+    moreBtn.hidden = true;
+  } else {
+    emptyEl.hidden = true;
+    appendPage();
+  }
+  updateCounts();
+}
+
+function appendPage() {
+  const end = Math.min(S.view.length, renderedCount + PAGE);
+  const frag = document.createDocumentFragment();
+  for (let i = renderedCount; i < end; i++) frag.appendChild(makeCard(S.view[i]));
+  gridEl.appendChild(frag);
+  renderedCount = end;
+  const left = S.view.length - renderedCount;
+  moreBtn.hidden = left <= 0;
+  moreBtn.textContent = '더 보기 (' + left + '개 남음)';
+}
+
+function makeCard(it) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'card'; b.dataset.id = it.id;
+  const th = document.createElement('div'); th.className = 'thumb';
+  const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = it.name;
+  if (it.kind === 'image') {
+    const img = document.createElement('img');
+    img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+    img.onerror = () => { th.innerHTML = '<span class="ph">🖼️</span>'; };
+    img.src = it.url;
+    th.appendChild(img);
+  } else {
+    if (it.thumb) {
+      const img = document.createElement('img'); img.alt = ''; img.src = it.thumb; th.appendChild(img);
+    } else {
+      th.innerHTML = '<span class="ph">🎬</span>';
+    }
+    const bd = document.createElement('span'); bd.className = 'badge';
+    bd.textContent = '▶ ' + (it.dur ? fmtTime(it.dur) : '영상');
+    th.appendChild(bd);
+    if (!it.thumb && !it.thumbTried) {
+      if (thumbIO) thumbIO.observe(b); else enqueueThumb(it);
+    }
+  }
+  b.appendChild(th); b.appendChild(nm);
+  b.addEventListener('click', () => { openViewer(it); });
+  return b;
+}
+
+function refreshCard(it) {
+  const card = gridEl.querySelector('.card[data-id="' + it.id + '"]');
+  if (!card) return;
+  const th = card.querySelector('.thumb');
+  if (!th) return;
+  if (it.thumb && !th.querySelector('img')) {
+    const old = th.querySelector('.ph'); if (old) old.remove();
+    const img = document.createElement('img'); img.alt = ''; img.src = it.thumb;
+    th.insertBefore(img, th.firstChild);
+  }
+  const bd = th.querySelector('.badge');
+  if (bd && it.dur) bd.textContent = '▶ ' + fmtTime(it.dur);
+}
+
+function updateCounts() {
+  const n = S.items.length;
+  let nImg = 0; for (const it of S.items) if (it.kind === 'image') nImg++;
+  const nVid = n - nImg;
+  $('fAll').textContent = '전체 ' + n;
+  $('fImg').textContent = '사진 ' + nImg;
+  $('fVid').textContent = '영상 ' + nVid;
+  $('fAll').classList.toggle('on', S.filter === 'all');
+  $('fImg').classList.toggle('on', S.filter === 'image');
+  $('fVid').classList.toggle('on', S.filter === 'video');
+  $('sortBtn').textContent = S.sort === 'newest' ? '정렬: 최신순' : '정렬: 이름순';
+  if (n === 0) statEl.textContent = '';
+}
+
+/* ---------- 영상 썸네일·길이 읽기 (화면에 보이는 카드만, 하나씩) ---------- */
+const MAX_PROBES = 240;
+let probeCount = 0;
+const thumbQ = [];
+let thumbBusy = false;
+const thumbIO = ('IntersectionObserver' in window) ? new IntersectionObserver((ents) => {
+  for (const en of ents) {
+    if (en.isIntersecting) {
+      thumbIO.unobserve(en.target);
+      const it = itemById.get(en.target.dataset.id);
+      if (it) enqueueThumb(it);
+    }
+  }
+}, { rootMargin: '220px' }) : null;
+
+function enqueueThumb(it) {
+  if (!it || it.kind !== 'video' || it.thumb || it.thumbTried) return;
+  it.thumbTried = true;
+  if (probeCount >= MAX_PROBES) return;
+  probeCount++;
+  thumbQ.push(it);
+  pumpThumb();
+}
+
+async function pumpThumb() {
+  if (thumbBusy) return;
+  const it = thumbQ.shift();
+  if (!it) return;
+  thumbBusy = true;
+  let v = null;
+  try {
+    v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'metadata';
+    v.setAttribute('playsinline', '');
+    await new Promise((res, rej) => {
+      const to = setTimeout(() => rej(new Error('timeout')), 7000);
+      v.onloadedmetadata = () => { clearTimeout(to); res(); };
+      v.onerror = () => { clearTimeout(to); rej(new Error('error')); };
+      v.src = it.url; v.load();
+    });
+    if (isFinite(v.duration) && v.duration > 0) it.dur = v.duration;
+    if (v.videoWidth) { it.w = v.videoWidth; it.h = v.videoHeight; }
+    // 첫 프레임 한 장 캡처 (일부 기기는 seek 전에 프레임이 없음)
+    await new Promise((res) => {
+      let done = false;
+      const fin = () => { if (done) return; done = true; clearTimeout(to); res(); };
+      const to = setTimeout(fin, 2500);
+      v.onseeked = fin;
+      try { v.currentTime = Math.min(1.5, Math.max(0.05, (v.duration || 1) * 0.08)); } catch (e) { fin(); }
+    });
+    if (v.videoWidth > 0 && v.videoHeight > 0) {
+      const maxSide = 320;
+      const k = Math.min(1, maxSide / Math.max(v.videoWidth, v.videoHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.max(2, Math.round(v.videoWidth * k));
+      c.height = Math.max(2, Math.round(v.videoHeight * k));
+      try {
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        it.thumb = c.toDataURL('image/jpeg', 0.72);
+      } catch (e) {}
+    }
+  } catch (e) {
+    it.thumbErr = true;
+  } finally {
+    if (v) { try { v.removeAttribute('src'); v.load(); } catch (e) {} }
+    thumbBusy = false;
+    refreshCard(it);
+    pumpThumb();
+  }
+}
+
+/* ============================================================
+   2. 무대 그리기 (캔버스 · 좌우 분할 고정 극장)
+   ============================================================ */
+function resizeCanvas() {
+  const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+  let dpr = Math.min(window.devicePixelRatio || 1, 2); // DPR 상한 2
+  const MAX_PX = 2600000;
+  if (w * h * dpr * dpr > MAX_PX) dpr = Math.sqrt(MAX_PX / (w * h));
+  DPR = dpr;
+  cv.width = Math.max(2, Math.round(w * dpr));
+  cv.height = Math.max(2, Math.round(h * dpr));
+}
+
+let rafId = 0, looping = false;
+function needFrame() {
+  if (!S.viewer) return false;
+  if (S.toast) return true;
+  if (cur && cur.kind === 'video' && !video.paused && !video.ended && video.readyState >= 2) return true;
+  return false;
+}
+function loop() {
+  looping = false;
+  if (!S.viewer) return;
+  renderFrame();
+  if (needFrame()) { looping = true; rafId = requestAnimationFrame(loop); }
+}
+function kickLoop() {
+  if (S.viewer && !looping) { looping = true; rafId = requestAnimationFrame(loop); }
+}
+
+function roundRect(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function renderFrame() {
+  const W = cv.width, H = cv.height;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  const dpr = DPR;
+  const dx = Math.round(W / 2 + SET.center * dpr);   // 중앙 분할선 x
+  if (dx < 2 || dx > W - 2) return;
+  const ip = SET.ipd * dpr;                           // 눈 간격 (양 바깥 방향으로 벌림)
+  const sc = SET.size / 100;
+
+  let el = null, sw = 0, sh = 0;
+  if (cur) {
+    if (cur.kind === 'image') {
+      if (curImg && curImg.complete && curImg.naturalWidth > 0) { el = curImg; sw = curImg.naturalWidth; sh = curImg.naturalHeight; }
+    } else {
+      if (video.readyState >= 2 && video.videoWidth > 0) { el = video; sw = video.videoWidth; sh = video.videoHeight; }
+    }
+  }
+
+  if (el && sw > 0 && sh > 0) {
+    for (let eye = 0; eye < 2; eye++) {
+      const x0 = eye === 0 ? 0 : dx;
+      const x1 = eye === 0 ? dx : W;
+      const ew = x1 - x0;
+      const ecx = (x0 + x1) / 2 + (eye === 0 ? -ip : ip);
+      let sx = 0, ssw = sw;
+      if (SET.mode === 'sbs') { ssw = sw / 2; sx = eye === 0 ? 0 : sw / 2; }
+      const availW = ew * 0.98 * sc, availH = H * 0.98 * sc;
+      const k = Math.min(availW / ssw, availH / sh);
+      const dw = ssw * k, dh = sh * k;
+      const ddx = ecx - dw / 2, ddy = (H - dh) / 2;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, 0, ew, H); ctx.clip();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'medium';
+      try { ctx.drawImage(el, sx, 0, ssw, sh, ddx, ddy, dw, dh); } catch (e) {}
+      ctx.restore();
+    }
+  }
+
+  drawDivider(W, H, dx, dpr);
+  drawEyeToast(W, H, dx, dpr);
+}
+
+function drawDivider(W, H, dx, dpr) {
+  // 노란 중앙 분할선 (~2px CSS)
+  const lw = Math.max(2, Math.round(2 * dpr));
+  ctx.fillStyle = '#ffe066';
+  ctx.fillRect(dx - lw / 2, 0, lw, H);
+  // 위·아래 흰 기준 삼각형
+  const tw = Math.round(30 * dpr), th = Math.round(24 * dpr);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.moveTo(dx - tw / 2, 0); ctx.lineTo(dx + tw / 2, 0); ctx.lineTo(dx, th); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(dx - tw / 2, H); ctx.lineTo(dx + tw / 2, H); ctx.lineTo(dx, H - th); ctx.closePath(); ctx.fill();
+}
+
+function drawEyeToast(W, H, dx, dpr) {
+  const t = S.toast;
+  if (!t) return;
+  const left = t.until - performance.now();
+  if (left <= 0) { S.toast = null; return; }
+  const alpha = Math.min(1, left / 280);
+  const maxW = Math.min(dx, W - dx) * 0.86;
+  let fs = Math.max(15 * dpr, Math.min(W / 2, H) * 0.085);
+  const setFont = (s) => { ctx.font = '800 ' + s + 'px system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif'; };
+  setFont(fs);
+  let tw = ctx.measureText(t.text).width;
+  while (tw + fs * 1.5 > maxW && fs > 11 * dpr) { fs *= 0.88; setFont(fs); tw = ctx.measureText(t.text).width; }
+  const bw = tw + fs * 1.5, bh = fs * 1.8;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let eye = 0; eye < 2; eye++) {
+    const x0 = eye === 0 ? 0 : dx, x1 = eye === 0 ? dx : W;
+    const ecx = (x0 + x1) / 2;
+    const bx = ecx - bw / 2, by = H * 0.22;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = 'rgba(0,0,0,0.76)';
+    roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
+    ctx.strokeStyle = '#ffe066'; ctx.lineWidth = Math.max(2, 2 * dpr); ctx.stroke();
+    ctx.fillStyle = '#ffe066';
+    ctx.fillText(t.text, ecx, by + bh / 2 + fs * 0.04);
+  }
+  ctx.restore();
+}
+
+// 양쪽 눈 안에 잠깐 뜨는 토스트 (고글 안에서도 잘 보이게)
+function eyeToast(text, ms) {
+  S.toast = { text: text, until: performance.now() + (ms || 1100) };
+  if (S.viewer) { renderFrame(); kickLoop(); }
+}
+
+// 화면 위쪽 DOM 토스트 (버튼 반응·안내문)
+function setToastDom(text, ms) {
+  const el = $('dtoast');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms || 2400);
+}
+
+/* ============================================================
+   3. 미디어 불러오기 (사진/영상)
+   ============================================================ */
+function stopVideo() {
+  try { video.pause(); } catch (e) {}
+  if (video.getAttribute('src') !== null) {
+    try { video.removeAttribute('src'); video.load(); } catch (e) {}
+  }
+}
+
+function loadImage(item) {
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    if (cur !== item || !S.viewer) return;
+    curImg = img;
+    renderFrame();
+    kickLoop();
+    armSlide();
+  };
+  img.onerror = () => {
+    if (cur !== item || !S.viewer) return;
+    showErr('이 사진은 폰 크롬에서 못 열었어요.\n(HEIC 등 크롬이 못 읽는 형식일 수 있어요)\n다음으로 넘어가 보세요.');
+    if (S.slideshow && S.view.length > 1) { clearSlideTimer(); slideTimer = setTimeout(() => { if (S.viewer && S.slideshow) nextItem(); }, 2500); }
+  };
+  img.src = item.url;
+}
+
+function playVideo() {
+  if (!cur || cur.kind !== 'video') return;
+  if (video.getAttribute('src') === null) return;
+  let p = null;
+  try { p = video.play(); } catch (e) {}
+  if (p && p.catch) {
+    p.catch((err) => {
+      if (!cur || cur.kind !== 'video') return;
+      if (err && err.name === 'NotAllowedError' && !video.muted) {
+        // 소리 자동 재생이 막히면 음소거로라도 재생
+        video.muted = true; S.muted = true; updateMuteBtn();
+        setToastDom('소리 자동 재생이 막혀서 음소거로 시작했어요. 소리 버튼을 누르면 들려요.', 3600);
+        try { const p2 = video.play(); if (p2 && p2.catch) p2.catch(() => {}); } catch (e) {}
+      }
+    });
+  }
+}
+
+function togglePlay() {
+  if (!cur || cur.kind !== 'video') return;
+  if (video.paused || video.ended) {
+    if (video.ended) { try { video.currentTime = 0; } catch (e) {} }
+    playVideo();
+  } else {
+    try { video.pause(); } catch (e) {}
+  }
+}
+
+function loadCurrent() {
+  clearSlideTimer();
+  clearTimeout(loadTimer);
+  hideErr();
+  stopVideo();
+  curImg = null;
+  cur = (S.pos >= 0 && S.pos < S.view.length) ? S.view[S.pos] : null;
+  if (!cur) return;
+  $('counter').textContent = (S.pos + 1) + ' / ' + S.view.length;
+  $('vname').textContent = cur.name;
+  updateModeUI();
+  const isVid = cur.kind === 'video';
+  $('playBtn').hidden = !isVid;
+  $('progrow').hidden = !isVid;
+  if (isVid) {
+    $('tcur').textContent = '0:00';
+    $('tdur').textContent = cur.dur ? fmtTime(cur.dur) : '--:--';
+    $('prog').value = 0;
+    applyLoop();
+    video.muted = S.muted;
+    video.setAttribute('src', cur.url);
+    try { video.load(); } catch (e) {}
+    const it = cur;
+    loadTimer = setTimeout(() => {
+      if (cur === it && S.viewer && video.readyState < 1 && video.getAttribute('src') === it.url) {
+        showErr('이 영상을 여는 데 시간이 너무 오래 걸려요.\n형식이 맞지 않거나 손상된 파일일 수 있어요.\n다음 영상으로 넘어가 보세요.');
+      }
+    }, 9000);
+    playVideo();
+  } else {
+    loadImage(cur);
+  }
+  updatePlayBtn();
+  updateProgUI();
+  renderFrame();
+  kickLoop();
+}
+
+function onVideoMeta() {
+  if (!cur || cur.kind !== 'video') return;
+  clearTimeout(loadTimer);
+  if (isFinite(video.duration) && video.duration > 0) cur.dur = video.duration;
+  if (video.videoWidth) cur.w = video.videoWidth;
+  if (video.videoHeight) cur.h = video.videoHeight;
+  $('tdur').textContent = cur.dur ? fmtTime(cur.dur) : '--:--';
+  renderFrame(); kickLoop();
+}
+
+function onVideoError() {
+  if (!S.viewer || !cur || cur.kind !== 'video') return;
+  if (!video.error) return;
+  if (video.getAttribute('src') !== cur.url) return;
+  clearTimeout(loadTimer);
+  showErr('이 영상은 폰 크롬에서 바로 못 여는 형식이에요.\n(MKV·HEVC·AVI 같은 형식은 크롬이 못 읽어요)\n[다음으로 ▶]를 누르거나 밀어서 넘어가 보세요.');
+  updatePlayBtn();
+}
+
+function onVideoEnded() {
+  if (!cur || cur.kind !== 'video' || !S.viewer) return;
+  updatePlayBtn();
+  if (S.view.length <= 1) {
+    if (S.loop) { try { video.currentTime = 0; } catch (e) {} playVideo(); }
+    return;
+  }
+  nextItem();
+}
+
+function showErr(text) { $('errText').textContent = text; $('errBox').hidden = false; }
+function hideErr() { $('errBox').hidden = true; }
+
+/* ---------- 재생 진행 막대 ---------- */
+let progDrag = false;
+function updateProgUI() {
+  if (!cur || cur.kind !== 'video') return;
+  const d = (isFinite(video.duration) && video.duration > 0) ? video.duration : (cur.dur || 0);
+  const t = video.currentTime || 0;
+  $('tcur').textContent = fmtTime(t);
+  $('tdur').textContent = d ? fmtTime(d) : '--:--';
+  if (!progDrag) $('prog').value = d ? Math.round(Math.min(1, t / d) * 1000) : 0;
+}
+
+function updatePlayBtn() {
+  const b = $('playBtn');
+  const paused = !cur || cur.kind !== 'video' || video.paused || video.ended;
+  b.textContent = paused ? '▶ 재생' : '⏸ 일시정지';
+}
+function updateMuteBtn() {
+  const b = $('muteBtn');
+  b.textContent = S.muted ? '🔇 소리 끔' : '🔊 소리 켬';
+  b.classList.toggle('on', !!S.muted);
+}
+function updateLoopBtn() {
+  const b = $('loopBtn');
+  b.textContent = S.loop ? '🔁 반복 켬' : '🔁 반복 끔';
+  b.classList.toggle('on', !!S.loop);
+}
+function applyLoop() { video.loop = !!(S.loop && !S.slideshow); }
+function toggleLoop() {
+  S.loop = !S.loop;
+  applyLoop(); updateLoopBtn();
+  setToastDom(S.loop ? '반복 켬 — 영상이 끝나면 처음부터 다시 재생해요' : '반복 끔');
+}
+function toggleMute() {
+  S.muted = !S.muted;
+  video.muted = S.muted;
+  updateMuteBtn();
+}
+
+/* ---------- 슬라이드 · 보기 방식 · 옆면 두드림 버튼 ---------- */
+function updateSlideBtn() {
+  const b = $('slideBtn');
+  b.textContent = S.slideshow ? '■ 슬라이드 켬' : '▶ 슬라이드';
+  b.classList.toggle('on', !!S.slideshow);
+  b.setAttribute('aria-pressed', S.slideshow ? 'true' : 'false');
+}
+function clearSlideTimer() { if (slideTimer) { clearTimeout(slideTimer); slideTimer = 0; } }
+function armSlide() {
+  clearSlideTimer();
+  if (!S.slideshow || !S.viewer || !cur) return;
+  if (cur.kind !== 'image') return;
+  if (S.view.length <= 1) return;
+  slideTimer = setTimeout(() => { if (S.viewer && S.slideshow) nextItem(); }, 5000);
+}
+function toggleSlide() {
+  S.slideshow = !S.slideshow;
+  updateSlideBtn();
+  if (S.slideshow) { setToastDom('슬라이드 켬 — 사진은 5초마다 넘어가요'); armSlide(); }
+  else { clearSlideTimer(); setToastDom('슬라이드 끔'); }
+  applyLoop();
+}
+
+function updateModeUI() {
+  const t = SET.mode === 'sbs' ? '3D 좌우분할' : '일반(극장)';
+  const b = $('modeBtn');
+  b.textContent = '보기: ' + t;
+  b.classList.toggle('on', SET.mode === 'sbs');
+  b.setAttribute('aria-pressed', SET.mode === 'sbs' ? 'true' : 'false');
+  $('vmodeBadge').textContent = '고정 극장 · 자이로 끔 · ' + t;
+}
+function toggleMode() {
+  SET.mode = (SET.mode === 'sbs') ? 'theater' : 'sbs';
+  saveSet();
+  updateModeUI();
+  renderFrame(); kickLoop();
+  setToastDom(SET.mode === 'sbs' ? '3D 좌우분할 — 좌우로 나뉜 3D 사진·영상용' : '일반(극장) — 양쪽 눈에 같은 화면');
+}
+
+function updateKnockBtn() {
+  const b = $('knockBtn');
+  b.textContent = '옆면 두드림 ' + (S.knockOn ? '켬' : '끔');
+  b.classList.toggle('on', !!S.knockOn);
+  b.setAttribute('aria-pressed', S.knockOn ? 'true' : 'false');
+}
+
+function updateFsBtn() {
+  $('fsBtn').textContent = document.fullscreenElement ? '⛶ 전체화면 끄기' : '⛶ 전체화면';
+}
+
+/* ---------- 화면 조절 창 ---------- */
+function syncAdjUI() {
+  $('sSize').value = SET.size; $('oSize').textContent = SET.size + '%';
+  $('sIpd').value = SET.ipd; $('oIpd').textContent = (SET.ipd > 0 ? '+' : '') + SET.ipd;
+  $('sCen').value = SET.center; $('oCen').textContent = (SET.center > 0 ? '+' : '') + SET.center;
+}
+function showAdj() { $('adjWrap').hidden = false; syncAdjUI(); }
+function hideAdj() { $('adjWrap').hidden = true; }
+
+/* ============================================================
+   4. 이전/다음 · 극장 열기/닫기
+   ============================================================ */
+function nextItem() {
+  if (!S.view.length) return;
+  S.pos = (S.pos + 1) % S.view.length;
+  loadCurrent();
+}
+function prevItem() {
+  if (!S.view.length) return;
+  S.pos = (S.pos - 1 + S.view.length) % S.view.length;
+  loadCurrent();
+}
+function primaryAction() {
+  if (!cur) return;
+  if (cur.kind === 'video') togglePlay();
+  else if (S.view.length > 1) nextItem();
+}
+
+function setControls(on) {
+  S.controlsOn = !!on;
+  viewerEl.classList.toggle('ctl-off', !on);
+  if (!on) hideAdj();
+}
+function toggleControls() {
+  setControls(!S.controlsOn);
+  if (!S.controlsOn && !hideHintShown) {
+    hideHintShown = true;
+    setToastDom('화면을 한 번 톡 누르면 버튼이 다시 나타나요', 2400);
+  }
+}
+
+function updateRotateHint() {
+  $('rot').hidden = !(S.viewer && window.innerHeight > window.innerWidth);
+}
+
+function openViewer(item) {
+  computeView();
+  S.pos = S.view.indexOf(item);
+  if (S.pos < 0) S.pos = 0;
+  S.viewer = true;
+  document.body.classList.add('no-scroll');
+  viewerEl.hidden = false;
+  hideErr();
+  resizeCanvas();
+  setControls(true);
+  hideAdj();
+  updateRotateHint();
+  tryEnterFullscreen();
+  acquireWakeLock();
+  if (!S.histPushed) { try { history.pushState({ vrtheater: 1 }, ''); S.histPushed = true; } catch (e) {} }
+  if (S.knockOn) startKnock();
+  updateKnockBtn();
+  updateSlideBtn();
+  updateMuteBtn();
+  updateLoopBtn();
+  updateFsBtn();
+  loadCurrent();
+  syncAdjUI();
+}
+
+function exitViewer(fromHistory) {
+  if (!S.viewer) return;
+  S.viewer = false;
+  looping = false;
+  if (rafId) { try { cancelAnimationFrame(rafId); } catch (e) {} rafId = 0; }
+  clearSlideTimer();
+  clearTimeout(loadTimer);
+  S.toast = null;
+  stopVideo();
+  curImg = null;
+  cur = null;
+  stopKnock();
+  releaseWakeLock();
+  tryExitFullscreen();
+  hideErr(); hideAdj();
+  viewerEl.hidden = true;
+  document.body.classList.remove('no-scroll');
+  if (!fromHistory && S.histPushed) {
+    S.histPushed = false;
+    try { history.back(); } catch (e) {}
+  } else {
+    S.histPushed = false;
+  }
+}
+window.addEventListener('popstate', () => { if (S.viewer) exitViewer(true); });
+
+/* ---------- 전체화면 · 가로 고정 ---------- */
+function lockLandscape() {
+  try {
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      const p = screen.orientation.lock('landscape');
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (e) {}
+}
+function tryEnterFullscreen() {
+  try {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      const p = el.requestFullscreen();
+      if (p && p.then) p.then(() => { lockLandscape(); }).catch(() => {});
+      else lockLandscape();
+    }
+  } catch (e) {}
+}
+function tryExitFullscreen() {
+  try {
+    if (document.fullscreenElement) {
+      const p = document.exitFullscreen();
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (e) {}
+  try {
+    if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+      const p = screen.orientation.unlock();
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (e) {}
+}
+function toggleFs() {
+  if (document.fullscreenElement) tryExitFullscreen();
+  else tryEnterFullscreen();
+}
+
+/* ---------- 화면 꺼짐 방지 (Wake Lock) ---------- */
+let wakeLock = null;
+async function acquireWakeLock() {
+  try {
+    if ('wakeLock' in navigator && navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      if (wakeLock && wakeLock.addEventListener) wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch (e) {}
+}
+function releaseWakeLock() {
+  try { if (wakeLock && wakeLock.release) wakeLock.release(); } catch (e) {}
+  wakeLock = null;
+}
+
+function onResize() {
+  if (!S.viewer) return;
+  resizeCanvas();
+  updateRotateHint();
+  renderFrame();
+  kickLoop();
+}
+
+/* ============================================================
+   5. 고글 옆면 두 번 두드리기 (가속도 센서만 · 자이로 안 씀)
+   ============================================================ */
+const KN = {
+  listening: false,
+  prev: null,        // 직전 샘플 {x, y, z, t}
+  lastSpikeT: 0,     // 직전 충격 시각 (한 번 두드림의 잔진동 묶기)
+  firstTapT: 0,      // 첫 번째 두드림 시각
+  coolUntil: 0,      // 두 번 두드림 뒤 쿨다운 끝
+  events: 0,
+  lastDelta: 0,
+};
+const KN_REFRACT = 150;   // ms — 한 번 두드림의 잔진동을 한 번으로 묶음
+const KN_PAIR_MIN = 180;  // ms — 두 번째 두드림까지 최소 간격
+const KN_PAIR_MAX = 650;  // ms — 두 번째 두드림까지 최대 간격
+const KN_COOLDOWN = 850;  // ms — 두 번 두드림 처리 뒤 다시 받지 않는 시간
+const KN_DELTA = 8.0;     // m/s² — 60Hz 샘플 기준으로 환산한 이웃 샘플 차이(충격)
+
+function knReset() {
+  KN.prev = null; KN.lastSpikeT = 0; KN.firstTapT = 0; KN.coolUntil = 0;
+}
+
+function onDeviceMotion(e) {
+  if (!S.viewer || !S.knockOn || document.hidden) return;
+  const g = e.accelerationIncludingGravity;
+  if (!g || g.x == null || g.y == null || g.z == null) return;
+  const now = performance.now();
+  const x = g.x, y = g.y, z = g.z;
+  KN.events++;
+  const p = KN.prev;
+  KN.prev = { x: x, y: y, z: z, t: now };
+  if (!p) return;
+  const dt = now - p.t;
+  if (dt < 3 || dt > 250) return;                     // 간격이 이상하면 비교 기준만 새로 시작
+  // 중력은 거의 일정하므로 이웃 샘플의 차이 = 순간 충격(고주파 성분). 60Hz 기준으로 환산.
+  const ax = x - p.x, ay = y - p.y, az = z - p.z;
+  const d = Math.sqrt(ax * ax + ay * ay + az * az) * (16.67 / dt);
+  KN.lastDelta = d;
+  if (d < KN_DELTA) return;
+  // ---- 충격 하나 감지 ----
+  if (now - KN.lastSpikeT < KN_REFRACT) return;        // 같은 두드림의 잔진동
+  KN.lastSpikeT = now;
+  if (now < KN.coolUntil) return;                      // 두 번 두드림 직후 쿨다운
+  if (KN.firstTapT && (now - KN.firstTapT) >= KN_PAIR_MIN && (now - KN.firstTapT) <= KN_PAIR_MAX) {
+    KN.firstTapT = 0;
+    KN.coolUntil = now + KN_COOLDOWN;
+    onDoubleKnock();
+  } else {
+    KN.firstTapT = now;
+  }
+}
+
+function onDoubleKnock() {
+  if (!S.viewer || !cur) return;
+  try { if (navigator.vibrate) navigator.vibrate(30); } catch (e) {}
+  if (cur.kind === 'video') {
+    if (video.paused || video.ended) {
+      if (video.ended) { try { video.currentTime = 0; } catch (e) {} }
+      playVideo();
+      eyeToast('재생');
+    } else {
+      try { video.pause(); } catch (e) {}
+      eyeToast('일시정지');
+    }
+  } else {
+    if (S.view.length > 1) {
+      eyeToast('다음 사진');
+      nextItem();
+    } else {
+      eyeToast('사진이 하나뿐이에요');
+    }
+  }
+}
+
+let knockPermBusy = false;
+async function startKnock() {
+  if (KN.listening) return;
+  try {
+    // iOS·권한 요청형 브라우저만 해당 (안드로이드 크롬은 보통 묻지 않고 그냥 동작)
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      if (knockPermBusy) return;
+      knockPermBusy = true;
+      let r = '';
+      try { r = await DeviceMotionEvent.requestPermission(); } catch (e) { r = 'error'; }
+      knockPermBusy = false;
+      if (!S.viewer || !S.knockOn) return;
+      if (r === 'denied') {
+        S.knockOn = false; SET.knock = false; saveSet();
+        updateKnockBtn(); updateModeUI();
+        setToastDom('옆면 두드림 센서 권한이 거부됐어요. 브라우저 설정에서 허용해 주세요.', 3600);
+        return;
+      }
+      if (r !== 'granted') {
+        // 아직 허락 전 — '옆면 두드림' 버튼을 누를 때(손가락 동작) 다시 요청한다
+        setToastDom("'옆면 두드림' 버튼을 한 번 누르면 두드림 센서 허락을 물어봐요.", 3600);
+        return;
+      }
+    }
+  } catch (e) {}
+  if (!S.viewer || !S.knockOn) return;
+  if (KN.listening) return;
+  knReset();
+  window.addEventListener('devicemotion', onDeviceMotion);
+  KN.listening = true;
+}
+
+function stopKnock() {
+  if (!KN.listening) return;
+  window.removeEventListener('devicemotion', onDeviceMotion);
+  KN.listening = false;
+  knReset();
+}
+
+function toggleKnock() {
+  if (!S.knockOn) {
+    S.knockOn = true; SET.knock = true; saveSet();
+    startKnock();
+    setToastDom('옆면 두드림 켬 — 고글 옆면을 톡톡 두 번 두드려 보세요');
+  } else if (!KN.listening) {
+    // 켜져 있지만 센서 연결 전이면(허락 대기) 한 번 더 요청
+    startKnock();
+    setToastDom('옆면 두드림 센서 허락을 다시 요청했어요');
+  } else {
+    S.knockOn = false; SET.knock = false; saveSet();
+    stopKnock();
+    setToastDom('옆면 두드림 끔');
+  }
+  updateKnockBtn();
+  updateModeUI();
+}
+
+/* ============================================================
+   6. 손가락 조작 · 키보드 · 블루투스 리모컨
+   ============================================================ */
+let ptr = null;
+cv.addEventListener('contextmenu', (e) => e.preventDefault());
+cv.addEventListener('pointerdown', (e) => {
+  if (!S.viewer) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+  try { cv.setPointerCapture(e.pointerId); } catch (e2) {}
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!ptr || e.pointerId !== ptr.id) return;
+  const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y;
+  if (Math.sqrt(dx * dx + dy * dy) > 16) ptr.moved = true;
+});
+cv.addEventListener('pointerup', (e) => {
+  if (!ptr || e.pointerId !== ptr.id) return;
+  const p = ptr; ptr = null;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  const dt = performance.now() - p.t;
+  if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+    if (dx < 0) nextItem(); else prevItem();
+    return;
+  }
+  if (!p.moved && dt < 500) toggleControls();
+});
+cv.addEventListener('pointercancel', () => { ptr = null; });
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!S.viewer) return;
+  if (e.repeat) return;
+  const k = e.key || '';
+  const code = e.code || '';
+  if (k === 'ArrowLeft' || k === 'PageUp' || k === 'MediaTrackPrevious' || code === 'MediaTrackPrevious') { e.preventDefault(); prevItem(); return; }
+  if (k === 'ArrowRight' || k === 'PageDown' || k === 'MediaTrackNext' || code === 'MediaTrackNext') { e.preventDefault(); nextItem(); return; }
+  if (k === 'Escape' || k === 'Esc') {
+    e.preventDefault();
+    if (!$('adjWrap').hidden) hideAdj(); else exitViewer();
+    return;
+  }
+  if (k === ' ' || k === 'Spacebar' || k === 'Enter' || k === 'MediaPlayPause' || code === 'Space' || code === 'Enter' || code === 'MediaPlayPause' || code === 'MediaPlay') {
+    e.preventDefault();
+    primaryAction();
+    return;
+  }
+});
+
+/* ============================================================
+   7. 버튼·입력 연결
+   ============================================================ */
+$('inMulti').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+$('inDir').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+
+['fAll', 'fImg', 'fVid'].forEach((id) => {
+  $(id).addEventListener('click', () => { S.filter = $(id).dataset.f; rebuildGrid(true); });
+});
+$('sortBtn').addEventListener('click', () => { S.sort = (S.sort === 'newest') ? 'name' : 'newest'; rebuildGrid(true); });
+$('clearBtn').addEventListener('click', () => {
+  if (!S.items.length) return;
+  if (confirm('담은 목록을 모두 비울까요? (폰에 있는 원본 파일은 지워지지 않아요)')) clearAll();
+});
+moreBtn.addEventListener('click', appendPage);
+
+video.addEventListener('loadedmetadata', onVideoMeta);
+video.addEventListener('loadeddata', () => { renderFrame(); kickLoop(); updateProgUI(); });
+video.addEventListener('canplay', () => { renderFrame(); kickLoop(); });
+video.addEventListener('play', () => { updatePlayBtn(); kickLoop(); });
+video.addEventListener('playing', () => { updatePlayBtn(); kickLoop(); });
+video.addEventListener('pause', () => { updatePlayBtn(); renderFrame(); });
+video.addEventListener('seeked', () => { renderFrame(); updateProgUI(); kickLoop(); });
+video.addEventListener('timeupdate', updateProgUI);
+video.addEventListener('ended', onVideoEnded);
+video.addEventListener('error', onVideoError);
+
+$('prevBtn').addEventListener('click', prevItem);
+$('nextBtn').addEventListener('click', nextItem);
+$('playBtn').addEventListener('click', togglePlay);
+$('slideBtn').addEventListener('click', toggleSlide);
+$('modeBtn').addEventListener('click', toggleMode);
+$('knockBtn').addEventListener('click', toggleKnock);
+$('adjBtn').addEventListener('click', () => { if ($('adjWrap').hidden) showAdj(); else hideAdj(); });
+$('fsBtn').addEventListener('click', toggleFs);
+$('listBtn').addEventListener('click', () => exitViewer(false));
+$('muteBtn').addEventListener('click', toggleMute);
+$('loopBtn').addEventListener('click', toggleLoop);
+$('errClose').addEventListener('click', hideErr);
+$('errNext').addEventListener('click', () => { hideErr(); if (S.view.length > 1) nextItem(); });
+
+$('prog').addEventListener('pointerdown', () => { progDrag = true; });
+$('prog').addEventListener('pointerup', () => { progDrag = false; });
+$('prog').addEventListener('pointercancel', () => { progDrag = false; });
+$('prog').addEventListener('change', () => { progDrag = false; });
+$('prog').addEventListener('input', () => {
+  if (!cur || cur.kind !== 'video') return;
+  const d = (isFinite(video.duration) && video.duration > 0) ? video.duration : 0;
+  const val = +$('prog').value / 1000;
+  if (d > 0) { try { video.currentTime = val * d; } catch (e) {} }
+  $('tcur').textContent = fmtTime(d ? val * d : 0);
+});
+
+$('sSize').addEventListener('input', (e) => { SET.size = clamp(Math.round(+e.target.value), 60, 100); $('oSize').textContent = SET.size + '%'; saveSet(); renderFrame(); kickLoop(); });
+$('sIpd').addEventListener('input', (e) => { SET.ipd = clamp(Math.round(+e.target.value), -40, 40); $('oIpd').textContent = (SET.ipd > 0 ? '+' : '') + SET.ipd; saveSet(); renderFrame(); kickLoop(); });
+$('sCen').addEventListener('input', (e) => { SET.center = clamp(Math.round(+e.target.value), -30, 30); $('oCen').textContent = (SET.center > 0 ? '+' : '') + SET.center; saveSet(); renderFrame(); kickLoop(); });
+$('resetBtn').addEventListener('click', () => {
+  SET.size = SET_DEF.size; SET.ipd = SET_DEF.ipd; SET.center = SET_DEF.center;
+  saveSet(); syncAdjUI(); renderFrame(); kickLoop();
+  setToastDom('화면 조절을 기본값으로 돌렸어요');
+});
+$('adjClose').addEventListener('click', hideAdj);
+$('adjBack').addEventListener('click', hideAdj);
+
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', () => { setTimeout(onResize, 300); });
+document.addEventListener('fullscreenchange', () => { updateFsBtn(); setTimeout(onResize, 80); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && S.viewer) {
+    if (!wakeLock) acquireWakeLock();
+    resizeCanvas(); renderFrame(); kickLoop();
+  }
+});
+
+/* ---------- 시작 ---------- */
+resizeCanvas();
+syncAdjUI();
+updateKnockBtn();
+updateMuteBtn();
+updateLoopBtn();
+updateSlideBtn();
+updateModeUI();
+updateFsBtn();
+updatePlayBtn();
+updateRotateHint();
+rebuildGrid(true);
+
+})();
+</script>
+</body>
+</html>

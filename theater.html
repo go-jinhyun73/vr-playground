@@ -37,6 +37,9 @@ button{cursor:pointer;}
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%);pointer-events:none;}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin:12px 0 10px;}
 .seg{display:flex;gap:6px;flex-wrap:wrap;}
+.qbox{flex:1 1 100%;display:flex;gap:6px;}
+.qbox input{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1.5px solid #35507c;background:#121a2b;color:#e8eefc;font-size:15px;}
+.card .dt{font-size:11px;line-height:1.2;color:#8fa2c4;padding:0 9px 8px;}
 .chip{padding:8px 12px;min-height:42px;border-radius:999px;border:1px solid var(--line);background:#0f1628;color:#cdd8ee;font-size:13px;font-weight:700;touch-action:manipulation;}
 .chip.on{background:var(--gold);color:#1a1400;border-color:var(--gold);}
 .chip.danger{color:#ff9d92;border-color:#4a2a2a;}
@@ -125,6 +128,9 @@ button{cursor:pointer;}
   </section>
 
   <section id="toolbar" class="toolbar" hidden>
+    <div class="qbox">
+      <input id="q" type="search" autocomplete="off" placeholder="🔎 이름·날짜로 찾기 (예: 2024-05, 12월)">
+    </div>
     <div class="seg" role="group" aria-label="종류 고르기">
       <button type="button" class="chip" id="fAll" data-f="all">전체</button>
       <button type="button" class="chip" id="fImg" data-f="image">사진</button>
@@ -267,6 +273,7 @@ const S = {
   view: [],
   filter: 'all',
   sort: 'newest',
+  q: '',
   pos: -1,
   viewer: false,
   controlsOn: true,
@@ -298,6 +305,11 @@ const gridEl = $('grid'), emptyEl = $('empty'), emptyMsg = $('emptyMsg'), moreBt
 window.__vrt = { get state() { return S; }, video: video, get kn() { return KN; } };
 
 /* ---------- 시간 표시 ---------- */
+function fmtDate(ms) {
+  if (!ms) return '';
+  const d = new Date(ms), p = (n) => (n < 10 ? '0' : '') + n;
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
 function fmtTime(s) {
   if (!isFinite(s) || s < 0) s = 0;
   s = Math.floor(s);
@@ -374,6 +386,15 @@ function computeView() {
   let arr = S.items.slice();
   if (S.filter === 'image') arr = arr.filter((it) => it.kind === 'image');
   else if (S.filter === 'video') arr = arr.filter((it) => it.kind === 'video');
+  const q = String(S.q || '').trim().toLowerCase().replace(/\s+/g, '');
+  if (q) {
+    arr = arr.filter((it) => {
+      const nm = String(it.name || '').toLowerCase().replace(/\s+/g, '');
+      const dt = fmtDate(it.mtime).toLowerCase();
+      const compact = dt.replace(/[-: ]/g, '');
+      return nm.indexOf(q) >= 0 || dt.indexOf(q) >= 0 || compact.indexOf(q) >= 0;
+    });
+  }
   if (S.sort === 'newest') {
     arr.sort((a, b) => (b.mtime - a.mtime) || a.name.localeCompare(b.name, 'ko', { numeric: true }));
   } else {
@@ -444,6 +465,7 @@ function makeCard(it) {
     }
   }
   b.appendChild(th); b.appendChild(nm);
+  if (it.mtime) { const dt = document.createElement('div'); dt.className = 'dt'; dt.textContent = fmtDate(it.mtime); b.appendChild(dt); }
   b.addEventListener('click', () => { openViewer(it); });
   return b;
 }
@@ -1249,6 +1271,12 @@ $('inDir').addEventListener('change', (e) => { addFiles(e.target.files); e.targe
   $(id).addEventListener('click', () => { S.filter = $(id).dataset.f; rebuildGrid(true); });
 });
 $('sortBtn').addEventListener('click', () => { S.sort = (S.sort === 'newest') ? 'name' : 'newest'; rebuildGrid(true); });
+let qTimer = 0;
+$('q').addEventListener('input', (e) => {
+  clearTimeout(qTimer);
+  const v = e.target.value;
+  qTimer = setTimeout(() => { S.q = v; rebuildGrid(true); }, 180);
+});
 $('clearBtn').addEventListener('click', () => {
   if (!S.items.length) return;
   if (confirm('담은 목록을 모두 비울까요? (폰에 있는 원본 파일은 지워지지 않아요)')) clearAll();

@@ -537,6 +537,8 @@ async function pumpThumb() {
     v = document.createElement('video');
     v.muted = true; v.playsInline = true; v.preload = 'metadata';
     v.setAttribute('playsinline', '');
+    v.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;';
+    document.body.appendChild(v);
     await new Promise((res, rej) => {
       const to = setTimeout(() => rej(new Error('timeout')), 7000);
       v.onloadedmetadata = () => { clearTimeout(to); res(); };
@@ -567,7 +569,7 @@ async function pumpThumb() {
   } catch (e) {
     it.thumbErr = true;
   } finally {
-    if (v) { try { v.removeAttribute('src'); v.load(); } catch (e) {} }
+    if (v) { try { v.removeAttribute('src'); v.load(); } catch (e) {} try { if (v.parentNode) v.parentNode.removeChild(v); } catch (e) {} }
     thumbBusy = false;
     refreshCard(it);
     pumpThumb();

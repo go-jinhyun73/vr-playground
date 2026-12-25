@@ -17446,7 +17446,7 @@ const App={
     $id('boxC-back').addEventListener('click', ()=>this.goHome());
     $id('boxB-scan').addEventListener('click', ()=>this.boxRoleBScan());
     $id('boxC-connect').addEventListener('click', ()=>this.boxRoleCConnect());
-    try{ const lr=$id('opt-boxlowres'); if(lr){ lr.checked=sessionStorage.getItem('vr_boxlowres')==='1'; lr.addEventListener('change', e=>{ try{ sessionStorage.setItem('vr_boxlowres', e.target.checked?'1':'0'); }catch(err){} }); } }catch(e){}
+    try{ const lr=$id('opt-boxlowres'); if(lr){ lr.checked=sessionStorage.getItem('vr_boxlowres')!=='0'; lr.addEventListener('change', e=>{ try{ sessionStorage.setItem('vr_boxlowres', e.target.checked?'1':'0'); }catch(err){} }); } }catch(e){}
     window.addEventListener('pointermove', e=>{ this.mouseX=e.clientX; });
     window.addEventListener('pointerdown', ()=>{ try{ if(window.RhythmAudio) RhythmAudio.resume(); }catch(e){} }, true);
     window.addEventListener('pointerup', e=>this.boxPointerUp(e));
@@ -18074,7 +18074,7 @@ const App={
   },
   boxHostMsg(m){
     if(!this._boxHostAlive) return; const b=m.body||{}, t=b.t;
-    if(t==='in'){ this.boxPeerIn.guard=!!b.g; this.boxPeerIn.weave=+b.w||0; if(Array.isArray(b.p) && b.p.length) this.boxPeerIn.punches.push(...b.p); if(Array.isArray(b.h)){ this.boxPeerIn.hands=b.h; this.boxPeerIn.handsAt=performance.now(); } if(b.x && this.game && this.game.state==='playing'){ this.game.say('손을 편 채로 쳤어요 — 주먹을 쥐고 치세요!','#ff9a5a'); } this.boxLastInAt=performance.now(); }
+    if(t==='in'){ this.boxPeerIn.guard=!!b.g; this.boxPeerIn.weave=+b.w||0; if(Array.isArray(b.p) && b.p.length) this.boxPeerIn.punches.push(...b.p); if(Array.isArray(b.h)){ const nowT=performance.now(); const ph=this.boxPeerIn.hands, pt=this.boxPeerIn.handsAt; if(Array.isArray(ph) && ph.length && pt && b.h.length){ const dtv=Math.min(0.15,(nowT-pt)/1000)||0.001; this.boxPeerIn.vel=b.h.map((h,i)=>{ const o=ph[i]||h; return {x:(h.x-o.x)/dtv, y:(h.y-o.y)/dtv, z:(h.z-o.z)/dtv}; }); } else this.boxPeerIn.vel=null; this.boxPeerIn.hands=b.h; this.boxPeerIn.handsAt=nowT; } if(b.x && this.game && this.game.state==='playing'){ this.game.say('손을 편 채로 쳤어요 — 주먹을 쥐고 치세요!','#ff9a5a'); } this.boxLastInAt=performance.now(); }
     else if(t==='bye'){ this.boxCamPeer=false; this.boxHostStatus(); }
     else if(t==='welcome'){ this.boxCamPeer=true; this.boxHostStatus(); }
   },
@@ -18136,7 +18136,7 @@ const App={
       if(!this._boxBAlive) return;
       const c=BoxCam.takeInput();
       Net.p2p.send({t:'in', g:c.guard?1:0, w:+c.weave.toFixed(2), p:c.punches, x:c.openHit?1:0, h:c.hands});
-    }, 70);
+    }, 40);
     const upd=()=>{ if(!this._boxBAlive) return;
       const live=BoxCam.lastSeenT && performance.now()-BoxCam.lastSeenT<800;
       msg.textContent='연결됨 ✓ · '+(Net.p2p.open?'직접 연결':'연결 끊김')+' — '+(live?'손 보임 ✓':(BoxCam.usingHands?'양손을 카메라에 보여 주세요':'카메라 준비 중…'));
@@ -18775,7 +18775,7 @@ const BoxCam={
   async start(videoEl, onMsg, opts){
     opts=opts||{};
     this.video=videoEl; this.onMsg=onMsg||(()=>{}); this.msg='카메라 켜는 중…'; this.onMsg(this.msg);
-    let low=false; try{ low=sessionStorage.getItem('vr_boxlowres')==='1'; }catch(e){}
+    let low=true; try{ low=sessionStorage.getItem('vr_boxlowres')!=='0'; }catch(e){}
     try{
       if(opts.stream){ this.stream=opts.stream; }
       else { this.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:{ideal: low?320:640}, height:{ideal: low?240:480}}, audio:false}); }
@@ -18801,7 +18801,7 @@ const BoxCam={
       }).catch(()=>{});
       this.mode='mediapipe'; this.ready=true; this.on=true; this.usingHands=true;
       this.msg='손 인식 준비 완료 — 양손을 카메라에 보여 주세요! (주먹 쥐면 펀치 · 손 펴면 가드)'; this.onMsg(this.msg);
-      const loop=async()=>{ if(!this.on) return; try{ if(this.video && this.video.readyState>=2){ await this.hands.send({image:this.video}); if(this.face) await this.face.send({image:this.video}); } }catch(e){} requestAnimationFrame(loop); };
+      let _fc=0; const loop=async()=>{ if(!this.on) return; try{ if(this.video && this.video.readyState>=2){ await this.hands.send({image:this.video}); if(this.face && (++_fc%4===0)) await this.face.send({image:this.video}); } }catch(e){} setTimeout(()=>loop(), 0); };
       loop(); return true;
     }catch(e){ mpOK=false; }
     // MediaPipe(인터넷 CDN)를 못 불러오면 → 오프라인 간단 손 읽기(피부색 덩어리 추적)로 자동 전환
@@ -19757,7 +19757,7 @@ Object.assign(App, {
   },
   _rhythmBlades(dt){
     const R=this._rhythm; let hands=[], stale=true;
-    if(this.rhythmCam==='peer'){ const p=this.boxPeerIn; if(p && Array.isArray(p.hands) && p.hands.length && (performance.now()-p.handsAt)<700){ hands=p.hands; stale=false; } }
+    if(this.rhythmCam==='peer'){ const p=this.boxPeerIn; if(p && Array.isArray(p.hands) && p.hands.length && (performance.now()-p.handsAt)<700){ const age=Math.min(0.15,(performance.now()-p.handsAt)/1000); hands=p.hands.map((h,i)=>{ const v=(p.vel&&p.vel[i])?p.vel[i]:null; if(!v) return h; return Object.assign({},h,{x:h.x+v.x*age*0.8, y:h.y+v.y*age*0.8, z:h.z+v.z*age*0.8}); }); stale=false; } }
     else { const h=BoxCam.handsWorld||[]; if(h.length && (performance.now()-BoxCam.lastSeenT)<700){ hands=h; stale=false; } }
     R.stale=stale; this._rhythmStale=stale;
     const out=[null,null]; const sm=R.sm; const now=performance.now();

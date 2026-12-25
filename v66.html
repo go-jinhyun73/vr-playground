@@ -19916,7 +19916,7 @@ Object.assign(window,{Sensor,Sfx,SaberSfx,Net,BoxCam,BOX_AI,BOX_TOUCH,BoxingGame
 if(window.VRX) VRX.install(App);
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', ()=>App.init()); else App.init();
 // v66: 자이로 없는 폰(A15)용 바로가기 — ?role=b 로 열면 카메라 폰(B) 화면이 곧장 뜬다
-setTimeout(()=>{ try{ const q=new URLSearchParams(location.search); const r=(q.get('role')||'').toLowerCase(); if(r==='b' && App.boxRoleB) App.boxRoleB(); }catch(e){} }, 800);
+setTimeout(()=>{ try{ const q=new URLSearchParams(location.search); const r=(q.get('role')||'').toLowerCase(); if(r==='b' && App.boxRoleB) App.boxRoleB(); else if(r==='a' && App.boxHostStartVR) App.boxHostStartVR(); }catch(e){} }, 800);
 
 </script>
 </body>

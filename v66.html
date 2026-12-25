@@ -15292,8 +15292,11 @@ const VRX = { install(App){
   App.hideHtml = function(){ document.querySelectorAll('.screen').forEach(el=>el.classList.remove('active')); };
   App.goHomeVR = function(){
     this.paused=false; try{ $('pause').style.display='none'; }catch(e){}
-    this.mode=null; this.game=null; this.hideResult(); this._boxHostAlive=false; this._boxBAlive=false; this._boxCAlive=false; this.boxRole=null;
-    try{ clearInterval(this._boxBTimer); }catch(e){} try{ RhythmAudio.stop(); }catch(e){} try{ BoxCam.stop(); }catch(e){} this.cleanupDual(); this.stopArVideo(); this.showExit(false); this.stopBoxVid(); this.stopPlayer();
+    this.mode=null; this.game=null; this.hideResult();
+    let keepPeer=false; try{ keepPeer = !!(this.boxRole==='host' && window.Net && Net.p2p && Net.p2p.open && this.boxCamPeer); }catch(e){}
+    if(!keepPeer){ this._boxHostAlive=false; this._boxBAlive=false; this._boxCAlive=false; this.boxRole=null; }
+    try{ clearInterval(this._boxBTimer); }catch(e){} try{ RhythmAudio.stop(); }catch(e){} try{ BoxCam.stop(); }catch(e){}
+    if(keepPeer){ this._dual=false; this.hideScreens(); } else this.cleanupDual(); this.stopArVideo(); this.showExit(false); this.stopBoxVid(); this.stopPlayer();
     try{ if(typeof SaberSfx!=='undefined') SaberSfx.stop(); }catch(e){} try{ if(this.stopGunCam) this.stopGunCam(); }catch(e){} try{ if(window.Box3D&&Box3D.saberStop) Box3D.saberStop(); }catch(e){}
     this._boxResShown=false; this._walkEndShown=false; this._hitEndShown=false;
     this.hideHtml(); try{ if(window.Box3D) Box3D.show(false); }catch(e){} VRUI.stereo=this.useStereo(); VRUI.cursorOn=false; VRUI.setScreen('home'); try{ this.ctx.clearRect(0,0,this.W,this.H); }catch(e){}
@@ -18029,7 +18032,8 @@ const App={
   },
   /* --- 여러 대: 서버 없이 같은 와이파이에서 직접 연결 (WebRTC DataChannel + QR 페어링) --- */
   async boxHostStart(src){
-    this.cleanupDual(); BoxCam.stop(); this.stopBoxVid(); this._dual=true; this.mode=null; this.boxRole='host'; this.hideResult(); this.showExit(false);
+    let reuse=false; try{ reuse = !!(this.boxRole==='host' && window.Net && Net.p2p && Net.p2p.open && this.boxCamPeer); }catch(e){}
+    if(!reuse) this.cleanupDual(); BoxCam.stop(); this.stopBoxVid(); this._dual=true; this.mode=null; this.boxRole='host'; this.hideResult(); this.showExit(false);
     this.boxCamPeer=false; this.boxVibPeer=false; this.boxPeerIn={guard:false,weave:0,punches:[],hands:null,handsAt:0}; this.boxLastInAt=0; this.boxSignalWarn=false;
     this._boxHostAlive=true; this._boxSrc=src||'box'; this._boxVR=(this._boxSrc==='boxVR');
     try{ if(window.VRUI){ VRUI.hide(); VRUI.active=false; VRUI.cursorOn=false; } }catch(e){}
@@ -18037,6 +18041,15 @@ const App={
     startBtn.textContent = this._boxSrc==='saberVR'?'⚔️ 시작' : (this._boxSrc==='shootVR'?'🎯 시작' : '🥊 시작');
     qr.style.visibility='hidden'; $id('boxA-scan').style.display=''; $id('boxA-scanvid').style.display='none';
     this.setScreen('boxA');
+    if(reuse){
+      qr.style.visibility='hidden'; $id('boxA-scan').style.display='none';
+      st.textContent='📷 카메라 폰(B) 이미 연결됨 ✓ — 바로 시작하세요.';
+      Net.onOpen=()=>{ this.boxCamPeer=true; this.boxHostStatus(); };
+      Net.onStatus=()=>this.boxHostStatus();
+      Net.onMsg=(m)=>this.boxHostMsg(m);
+      this.boxHostStatus();
+      return;
+    }
     st.textContent='이 폰 카메라 권한 허용 → QR 만드는 중…';
     // 카메라 권한을 먼저 받으면 SDP에 실제 와이파이 IP 후보가 들어가 mDNS 없이도 붙어요
     try{ if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia){ const sm=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}); sm.getTracks().forEach(t=>t.stop()); } }catch(e){}

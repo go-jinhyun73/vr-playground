@@ -18082,7 +18082,7 @@ const App={
     if(!this._boxHostAlive || this.boxRole!=='host') return;
     this.mode='boxing'; this.hideResult();
     this.hideScreens(); this.showExit(true);
-    const g=new BoxingGame({duration:180}); g.state='count'; g.countdown=3.6; this.game=g;
+    const g=new BoxingGame({duration:180}); g.state='count'; g.countdown=10; this.game=g;
     this.boxHold={lw:false,rw:false,guard:false,punch:0}; this.boxPointers=new Map(); this._boxPunchQ=[]; this.boxGuardKey=false; this.keyWeave=0;
     this.boxTouchOn = !this.boxStereo;
     this.boxTip = this.boxStereo ? '고글 화면 — 카메라 폰(B)이 판정해요' : (this.boxCamPeer?'카메라 폰(B)이 판정 중':'카메라 폰(B) 없음 — 이 화면을 눌러 조작');

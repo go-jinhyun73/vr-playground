@@ -18152,7 +18152,7 @@ const App={
     }, 40);
     const upd=()=>{ if(!this._boxBAlive) return;
       const live=BoxCam.lastSeenT && performance.now()-BoxCam.lastSeenT<800;
-      msg.textContent='연결됨 ✓ · '+(Net.p2p.open?'직접 연결':'연결 끊김')+' — '+(live?'손 보임 ✓':(BoxCam.usingHands?'양손을 카메라에 보여 주세요':'카메라 준비 중…'));
+      msg.textContent='연결됨 ✓ · '+(Net.p2p.open?'직접 연결':'연결 끊김')+' — '+(live?'손 보임 ✓':(BoxCam.usingHands?'양손을 카메라에 보여 주세요':'카메라 준비 중…'))+(BoxCam.latMs?' · 인식 '+Math.round(BoxCam.latMs)+'ms':'');
     };
     clearInterval(this._boxBStatT); this._boxBStatT=setInterval(upd, 400); upd();
   },
@@ -18814,7 +18814,7 @@ const BoxCam={
       }).catch(()=>{});
       this.mode='mediapipe'; this.ready=true; this.on=true; this.usingHands=true;
       this.msg='손 인식 준비 완료 — 양손을 카메라에 보여 주세요! (주먹 쥐면 펀치 · 손 펴면 가드)'; this.onMsg(this.msg);
-      let _fc=0; const loop=async()=>{ if(!this.on) return; try{ if(this.video && this.video.readyState>=2){ await this.hands.send({image:this.video}); if(this.face && (++_fc%4===0)) await this.face.send({image:this.video}); } }catch(e){} setTimeout(()=>loop(), 0); };
+      this.latMs=0; this._fc=0; const loop=async()=>{ if(!this.on) return; try{ if(this.video && this.video.readyState>=2){ const _t0=performance.now(); await this.hands.send({image:this.video}); const _dt=performance.now()-_t0; this.latMs=this.latMs? this.latMs*0.75+_dt*0.25 : _dt; const nh=(this.lastLandmarks||[]).length; if(this.face && nh<2 && (++this._fc%8===0)) await this.face.send({image:this.video}); } }catch(e){} setTimeout(()=>loop(), 0); };
       loop(); return true;
     }catch(e){ mpOK=false; }
     // MediaPipe(인터넷 CDN)를 못 불러오면 → 오프라인 간단 손 읽기(피부색 덩어리 추적)로 자동 전환

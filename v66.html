@@ -17304,6 +17304,9 @@ Net.p2p = {
   send(obj){ if(this.dc && this.dc.readyState==='open'){ try{ this.dc.send(JSON.stringify(obj)); return true; }catch(e){} } return false; }
 };
 
+/* v66: 소리 엔진(AudioContext)이 잠들어 있으면 노래·블록·시간이 멈춘다 → 화면 아무 데나 터치하면 바로 깨어나게 */
+try{ const _wake=()=>{ try{ if(window.RhythmAudio && RhythmAudio.ctx && RhythmAudio.ctx.state==='suspended') RhythmAudio.resume(); }catch(e){} };
+  document.addEventListener('pointerdown',_wake,true); document.addEventListener('touchstart',_wake,true); document.addEventListener('keydown',_wake,true); }catch(e){}
 /* ---- QR 표시·스캔 (페어링) ---- */
 const QRUI={
   lastStream:null, _cancel:null,
@@ -19796,7 +19799,9 @@ Object.assign(App, {
         g.time = RhythmAudio.ctx ? (RhythmAudio.ctx.currentTime - R.t0) : -0.45;
       }
     } else if(g.state==='playing'){
-      g.time = RhythmAudio.ctx ? (RhythmAudio.ctx.currentTime - R.t0) : (g.time + dt);
+      const _ac=RhythmAudio.ctx; const _run=_ac && _ac.state==='running';
+      if(_ac && !_run) RhythmAudio.resume();
+      g.time = _run ? (_ac.currentTime - R.t0) : (g.time + dt);
     }
     if(RhythmAudio.ctx) RhythmAudio.updateListener(q, [0, SABER.EYE_Y, 0]);
     const blades=this._rhythmBlades(dt);

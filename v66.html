@@ -15194,7 +15194,7 @@ VRSCREENS.result = function(ui){
       {t:'정확도 '+ (s.acc||0)+'% · 최대 콤보 '+ (s.bestCombo||0)+' · 평균 반응 '+ (s.react||0)+'ms', h:0.06},
       {t:'적중 '+ (s.landed||0)+' · 카운터 '+ (s.counters||0)+' · 막기 '+ (s.blocks||0)+' · 회피 '+ (s.dodges||0)+' · K.O. '+ (s.kos||0), c:'#93a4c4', h:0.05},
       {t:'최고 기록: '+ (O.recordTxt||''), c:'#93a4c4'} ].concat(O.extraLines||[]), linesTop:0.36 };
-  bigCard(ui,'again','🔁 다시 하기','',-0.16,-0.22,()=>App.vrRestart(), {hw:0.14,hh:0.07});
+  bigCard(ui,'again','🔁 다시 하기','',-0.16,-0.22,()=>{ if(App.boxRole==='host' && App._boxHostAlive){ App.boxHostBegin(); } else App.vrRestart(); }, {hw:0.14,hh:0.07});
   bigCard(ui,'home','🏠 홈으로','', 0.16,-0.22,()=>App.goHomeVR(), {hw:0.14,hh:0.07});
 };
 VRSCREENS.safety = function(ui){
